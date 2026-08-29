@@ -70,6 +70,15 @@ def parse_args():
         ),
     )
 
+    parser.add_argument(
+        "--trace-json",
+        default=None,
+        help=(
+            "Optional path for saving a "
+            "structured execution trace."
+        ),
+    )
+
     return parser.parse_args()
 
 
@@ -238,6 +247,24 @@ def main() -> int:
     print(
         result.final_answer
     )
+
+    if (
+        args.trace_json
+        and result.trace
+        is not None
+    ):
+
+        result.trace.save_json(
+            Path(
+                args.trace_json
+            )
+        )
+
+        print(
+            "Trace saved: {}".format(
+                args.trace_json
+            )
+        )
 
     return (
         0

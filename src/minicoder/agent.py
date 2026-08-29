@@ -40,6 +40,10 @@ from minicoder.tools.registry import (
     ToolRegistry,
 )
 
+from minicoder.trace import (
+    AgentTrace,
+)
+
 
 @dataclass
 class AgentRunResult:
@@ -66,6 +70,10 @@ class AgentRunResult:
     usage: Dict[str, int] = field(
         default_factory=dict
     )
+
+    trace: Optional[
+        AgentTrace
+    ] = None
 
 
 class MiniCoderAgent:
@@ -107,6 +115,10 @@ class MiniCoderAgent:
         self,
         task: str,
     ) -> AgentRunResult:
+
+        trace = AgentTrace(
+            task=task
+        )
 
         context = ConversationContext(
             system_prompt=(
@@ -182,11 +194,23 @@ class MiniCoderAgent:
                         tool_failures
                     ),
                     usage=total_usage,
+                    trace=trace,
                 )
 
             self._merge_usage(
                 total_usage,
                 response.usage,
+            )
+
+            trace.record_model_response(
+                step=step,
+                finish_reason=(
+                    response.finish_reason
+                ),
+                tool_call_count=len(
+                    response.tool_calls
+                ),
+                usage=response.usage,
             )
 
             context.add_assistant(
@@ -221,6 +245,7 @@ class MiniCoderAgent:
                             tool_failures
                         ),
                         usage=total_usage,
+                        trace=trace,
                     )
 
                 if not final_answer:
@@ -239,6 +264,7 @@ class MiniCoderAgent:
                             tool_failures
                         ),
                         usage=total_usage,
+                        trace=trace,
                     )
 
                 self._emit(
@@ -262,6 +288,7 @@ class MiniCoderAgent:
                         tool_failures
                     ),
                     usage=total_usage,
+                    trace=trace,
                 )
 
             for tool_call in (
@@ -274,6 +301,19 @@ class MiniCoderAgent:
                     self._describe_tool_call(
                         tool_call
                     )
+                )
+
+                trace.record_tool_call(
+                    step=step,
+                    tool_call_id=(
+                        tool_call.id
+                    ),
+                    tool_name=(
+                        tool_call.name
+                    ),
+                    arguments=(
+                        tool_call.arguments
+                    ),
                 )
 
                 if not tool_call.is_valid:
@@ -355,6 +395,19 @@ class MiniCoderAgent:
                 if not result.ok:
                     tool_failures += 1
 
+                trace.record_tool_result(
+                    step=step,
+                    tool_call_id=(
+                        tool_call.id
+                    ),
+                    tool_name=(
+                        tool_call.name
+                    ),
+                    ok=result.ok,
+                    output=result.output,
+                    metadata=result.metadata,
+                )
+
                 context.add_tool_result(
                     tool_call.id,
                     result.output,
@@ -384,6 +437,7 @@ class MiniCoderAgent:
                 tool_failures
             ),
             usage=total_usage,
+            trace=trace,
         )
 
     def _fingerprint(

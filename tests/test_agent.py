@@ -224,6 +224,15 @@ def test_agent_executes_tool_loop(
         encoding="utf-8"
     ) == "hello\n"
 
+    assert (
+        result.trace
+        is not None
+    )
+
+    assert len(
+        result.trace.events
+    ) > 0
+
 
 def test_agent_preserves_reasoning_and_tool_result(
     tmp_path: Path,
