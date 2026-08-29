@@ -1,1 +1,541 @@
-"""The agent loop will be implemented after the local tool layer is ready."""
+from __future__ import annotations
+
+import json
+import shlex
+
+from dataclasses import dataclass, field
+from typing import (
+    Any,
+    Callable,
+    Dict,
+    Optional,
+)
+
+from minicoder.config import (
+    AgentConfig,
+)
+
+from minicoder.context import (
+    ConversationContext,
+)
+
+from minicoder.model.client import (
+    ModelClient,
+    ModelError,
+)
+
+from minicoder.model.types import (
+    ToolCall,
+)
+
+from minicoder.prompts import (
+    SYSTEM_PROMPT,
+)
+
+from minicoder.tools.base import (
+    ToolResult,
+)
+
+from minicoder.tools.registry import (
+    ToolRegistry,
+)
+
+
+@dataclass
+class AgentRunResult:
+    """
+    Result of one MiniCoder task run.
+
+    completed means the agent reached a normal final response.
+    It does NOT by itself prove that the programming task is
+    correct; external tests/evaluation determine that later.
+    """
+
+    completed: bool
+
+    termination_reason: str
+
+    final_answer: str
+
+    steps: int
+
+    tool_calls: int
+
+    tool_failures: int
+
+    usage: Dict[str, int] = field(
+        default_factory=dict
+    )
+
+
+class MiniCoderAgent:
+    """
+    Core autonomous coding loop.
+    """
+
+    def __init__(
+        self,
+        model: ModelClient,
+        tools: ToolRegistry,
+        config: Optional[
+            AgentConfig
+        ] = None,
+        system_prompt: str = (
+            SYSTEM_PROMPT
+        ),
+        on_event: Optional[
+            Callable[[str], None]
+        ] = None,
+    ) -> None:
+
+        if config is None:
+            config = AgentConfig()
+
+        self.model = model
+
+        self.tools = tools
+
+        self.config = config
+
+        self.system_prompt = (
+            system_prompt
+        )
+
+        self.on_event = on_event
+
+    def run(
+        self,
+        task: str,
+    ) -> AgentRunResult:
+
+        context = ConversationContext(
+            system_prompt=(
+                self.system_prompt
+            ),
+            user_task=task,
+            max_tool_output_chars=(
+                self.config
+                .max_tool_output_chars
+            ),
+            max_context_chars=(
+                self.config
+                .max_context_chars
+            ),
+        )
+
+        total_tool_calls = 0
+
+        tool_failures = 0
+
+        total_usage: Dict[
+            str,
+            int,
+        ] = {}
+
+        previous_action = None
+
+        repeated_action_count = 0
+
+        for step in range(
+            1,
+            self.config.max_steps + 1,
+        ):
+
+            self._emit(
+                "Step {}/{}: asking model".format(
+                    step,
+                    self.config.max_steps,
+                )
+            )
+
+            try:
+                response = (
+                    self.model.complete(
+                        messages=(
+                            context
+                            .build_messages()
+                        ),
+                        tool_definitions=(
+                            self.tools
+                            .definitions()
+                        ),
+                    )
+                )
+
+            except ModelError as exc:
+
+                return AgentRunResult(
+                    completed=False,
+                    termination_reason=(
+                        "model_error"
+                    ),
+                    final_answer=(
+                        "Model error: {}".format(
+                            str(exc)
+                        )
+                    ),
+                    steps=step,
+                    tool_calls=(
+                        total_tool_calls
+                    ),
+                    tool_failures=(
+                        tool_failures
+                    ),
+                    usage=total_usage,
+                )
+
+            self._merge_usage(
+                total_usage,
+                response.usage,
+            )
+
+            context.add_assistant(
+                response.assistant_message
+            )
+
+            if not response.has_tool_calls:
+
+                final_answer = (
+                    response.content
+                    or ""
+                ).strip()
+
+                if (
+                    response.finish_reason
+                    == "length"
+                ):
+
+                    return AgentRunResult(
+                        completed=False,
+                        termination_reason=(
+                            "model_output_truncated"
+                        ),
+                        final_answer=(
+                            final_answer
+                        ),
+                        steps=step,
+                        tool_calls=(
+                            total_tool_calls
+                        ),
+                        tool_failures=(
+                            tool_failures
+                        ),
+                        usage=total_usage,
+                    )
+
+                if not final_answer:
+
+                    return AgentRunResult(
+                        completed=False,
+                        termination_reason=(
+                            "empty_final_response"
+                        ),
+                        final_answer="",
+                        steps=step,
+                        tool_calls=(
+                            total_tool_calls
+                        ),
+                        tool_failures=(
+                            tool_failures
+                        ),
+                        usage=total_usage,
+                    )
+
+                self._emit(
+                    "MiniCoder produced "
+                    "a final response."
+                )
+
+                return AgentRunResult(
+                    completed=True,
+                    termination_reason=(
+                        "completed"
+                    ),
+                    final_answer=(
+                        final_answer
+                    ),
+                    steps=step,
+                    tool_calls=(
+                        total_tool_calls
+                    ),
+                    tool_failures=(
+                        tool_failures
+                    ),
+                    usage=total_usage,
+                )
+
+            for tool_call in (
+                response.tool_calls
+            ):
+
+                total_tool_calls += 1
+
+                self._emit(
+                    self._describe_tool_call(
+                        tool_call
+                    )
+                )
+
+                if not tool_call.is_valid:
+
+                    result = ToolResult(
+                        ok=False,
+                        output=(
+                            "Tool call error for "
+                            "{!r}: {}"
+                        ).format(
+                            tool_call.name,
+                            tool_call.parse_error,
+                        ),
+                        metadata={
+                            "error_type": (
+                                "invalid_tool_json"
+                            ),
+                            "tool_name": (
+                                tool_call.name
+                            ),
+                        },
+                    )
+
+                else:
+
+                    fingerprint = (
+                        self._fingerprint(
+                            tool_call
+                        )
+                    )
+
+                    if (
+                        fingerprint
+                        == previous_action
+                    ):
+                        repeated_action_count += 1
+                    else:
+                        previous_action = (
+                            fingerprint
+                        )
+                        repeated_action_count = 1
+
+                    if (
+                        repeated_action_count
+                        > self.config
+                        .repeated_action_limit
+                    ):
+
+                        result = ToolResult(
+                            ok=False,
+                            output=(
+                                "Repeated-action guard: "
+                                "the same tool call has "
+                                "been requested too many "
+                                "times consecutively. "
+                                "Inspect the previous "
+                                "observation and choose "
+                                "a different action."
+                            ),
+                            metadata={
+                                "error_type": (
+                                    "repeated_action"
+                                ),
+                                "tool_name": (
+                                    tool_call.name
+                                ),
+                            },
+                        )
+
+                    else:
+
+                        result = (
+                            self.tools.execute(
+                                tool_call.name,
+                                tool_call.arguments,
+                            )
+                        )
+
+                if not result.ok:
+                    tool_failures += 1
+
+                context.add_tool_result(
+                    tool_call.id,
+                    result.output,
+                )
+
+                self._emit_tool_result(
+                    tool_call,
+                    result,
+                )
+
+        return AgentRunResult(
+            completed=False,
+            termination_reason=(
+                "max_steps"
+            ),
+            final_answer=(
+                "MiniCoder stopped after reaching "
+                "the maximum number of model steps."
+            ),
+            steps=(
+                self.config.max_steps
+            ),
+            tool_calls=(
+                total_tool_calls
+            ),
+            tool_failures=(
+                tool_failures
+            ),
+            usage=total_usage,
+        )
+
+    def _fingerprint(
+        self,
+        tool_call: ToolCall,
+    ) -> str:
+
+        try:
+            arguments = json.dumps(
+                tool_call.arguments,
+                sort_keys=True,
+                ensure_ascii=False,
+                separators=(
+                    ",",
+                    ":",
+                ),
+            )
+        except (
+            TypeError,
+            ValueError,
+        ):
+            arguments = repr(
+                tool_call.arguments
+            )
+
+        return "{}:{}".format(
+            tool_call.name,
+            arguments,
+        )
+
+    def _describe_tool_call(
+        self,
+        tool_call: ToolCall,
+    ) -> str:
+
+        name = tool_call.name
+
+        arguments = (
+            tool_call.arguments
+        )
+
+        if (
+            name == "run_command"
+            and isinstance(
+                arguments.get(
+                    "command"
+                ),
+                list,
+            )
+        ):
+
+            command = " ".join(
+                shlex.quote(str(part))
+                for part
+                in arguments["command"]
+            )
+
+            return "  -> run_command: {}".format(
+                command
+            )
+
+        path = arguments.get(
+            "path"
+        )
+
+        if isinstance(
+            path,
+            str,
+        ):
+            return "  -> {}: {}".format(
+                name,
+                path,
+            )
+
+        return "  -> {}".format(
+            name
+        )
+
+    def _emit_tool_result(
+        self,
+        tool_call: ToolCall,
+        result: ToolResult,
+    ) -> None:
+
+        status = (
+            "ok"
+            if result.ok
+            else "failed"
+        )
+
+        self._emit(
+            "  <- {}: {}".format(
+                tool_call.name,
+                status,
+            )
+        )
+
+        if (
+            tool_call.name
+            == "run_command"
+        ):
+
+            visible_output = (
+                result.output
+            )
+
+            if len(
+                visible_output
+            ) > 2000:
+
+                visible_output = (
+                    visible_output[-2000:]
+                )
+
+                visible_output = (
+                    "... <display truncated> ...\n"
+                    + visible_output
+                )
+
+            self._emit(
+                visible_output
+            )
+
+    def _merge_usage(
+        self,
+        total: Dict[str, int],
+        current: Dict[str, Any],
+    ) -> None:
+
+        for key, value in (
+            current.items()
+        ):
+
+            if isinstance(
+                value,
+                int,
+            ):
+                total[key] = (
+                    total.get(
+                        key,
+                        0,
+                    )
+                    + value
+                )
+
+    def _emit(
+        self,
+        message: str,
+    ) -> None:
+
+        if self.on_event is not None:
+
+            self.on_event(
+                message
+            )
