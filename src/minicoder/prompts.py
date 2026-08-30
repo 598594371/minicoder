@@ -31,7 +31,12 @@ Core working principles:
 7. Use search_code to locate relevant definitions and references
    instead of reading many unrelated files.
 
-8. Use run_command to validate the implementation whenever
+8. After modifying repository files, perform appropriate validation
+   after the latest modification before declaring the task complete.
+   A validation result obtained before a later edit does not validate
+   the current repository state.
+
+   Use run_command to validate the implementation whenever
    practical.
 
    Always provide commands as argument arrays.
@@ -65,4 +70,20 @@ a concise final answer containing:
 
 Do not expose hidden chain-of-thought or private reasoning in the
 final answer.
+""".strip()
+
+VALIDATION_REMINDER = """
+You modified repository files after the most recent successful
+validation.
+
+Before finishing, validate the current repository state with an
+appropriate test, build, type-check, lint, or other verification
+command.
+
+Use run_command for this validation. If validation fails, inspect
+the result and fix the implementation when appropriate.
+
+If validation genuinely cannot be performed because of an
+environment limitation, make the best reasonable verification
+attempt and clearly mention the limitation in the final answer.
 """.strip()

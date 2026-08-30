@@ -30,10 +30,15 @@ from minicoder.model.types import (
 
 from minicoder.prompts import (
     SYSTEM_PROMPT,
+    VALIDATION_REMINDER,
 )
 
 from minicoder.tools.base import (
     ToolResult,
+)
+
+from minicoder.validation import (
+    RunAwareness,
 )
 
 from minicoder.tools.registry import (
@@ -66,6 +71,12 @@ class AgentRunResult:
     tool_calls: int
 
     tool_failures: int
+
+    repo_changed: bool
+
+    validation_attempted: bool
+
+    validation_passed: bool
 
     usage: Dict[str, int] = field(
         default_factory=dict
@@ -135,6 +146,10 @@ class MiniCoderAgent:
             ),
         )
 
+        awareness = RunAwareness()
+
+        validation_guard_count = 0
+
         total_tool_calls = 0
 
         tool_failures = 0
@@ -193,6 +208,15 @@ class MiniCoderAgent:
                     tool_failures=(
                         tool_failures
                     ),
+                    repo_changed=(
+                        awareness.repo_changed
+                    ),
+                    validation_attempted=(
+                        awareness.validation_attempted
+                    ),
+                    validation_passed=(
+                        awareness.current_revision_validated
+                    ),
                     usage=total_usage,
                     trace=trace,
                 )
@@ -244,6 +268,15 @@ class MiniCoderAgent:
                         tool_failures=(
                             tool_failures
                         ),
+                        repo_changed=(
+                            awareness.repo_changed
+                        ),
+                        validation_attempted=(
+                            awareness.validation_attempted
+                        ),
+                        validation_passed=(
+                            awareness.current_revision_validated
+                        ),
                         usage=total_usage,
                         trace=trace,
                     )
@@ -263,8 +296,71 @@ class MiniCoderAgent:
                         tool_failures=(
                             tool_failures
                         ),
+                        repo_changed=(
+                            awareness.repo_changed
+                        ),
+                        validation_attempted=(
+                            awareness.validation_attempted
+                        ),
+                        validation_passed=(
+                            awareness.current_revision_validated
+                        ),
                         usage=total_usage,
                         trace=trace,
+                    )
+
+                needs_validation = (
+                    self.config
+                    .require_validation_after_change
+                    and awareness.needs_validation
+                )
+
+                if (
+                    needs_validation
+                    and validation_guard_count
+                    < self.config.validation_guard_limit
+                ):
+
+                    validation_guard_count += 1
+
+                    trace.record_control_event(
+                        step=step,
+                        event_name=(
+                            "validation_guard"
+                        ),
+                        metadata={
+                            "guard_count": (
+                                validation_guard_count
+                            ),
+                            "change_revision": (
+                                awareness
+                                .change_revision
+                            ),
+                        },
+                    )
+
+                    context.add_user(
+                        VALIDATION_REMINDER
+                    )
+
+                    self._emit(
+                        (
+                            "Validation guard: "
+                            "current repository changes "
+                            "have not been successfully "
+                            "validated."
+                        )
+                    )
+
+                    continue
+
+                termination_reason = (
+                    "completed"
+                )
+
+                if needs_validation:
+                    termination_reason = (
+                        "completed_unvalidated"
                     )
 
                 self._emit(
@@ -275,7 +371,7 @@ class MiniCoderAgent:
                 return AgentRunResult(
                     completed=True,
                     termination_reason=(
-                        "completed"
+                        termination_reason
                     ),
                     final_answer=(
                         final_answer
@@ -286,6 +382,15 @@ class MiniCoderAgent:
                     ),
                     tool_failures=(
                         tool_failures
+                    ),
+                    repo_changed=(
+                        awareness.repo_changed
+                    ),
+                    validation_attempted=(
+                        awareness.validation_attempted
+                    ),
+                    validation_passed=(
+                        awareness.current_revision_validated
                     ),
                     usage=total_usage,
                     trace=trace,
@@ -395,6 +500,16 @@ class MiniCoderAgent:
                 if not result.ok:
                     tool_failures += 1
 
+                awareness.record_tool_result(
+                    tool_name=(
+                        tool_call.name
+                    ),
+                    arguments=(
+                        tool_call.arguments
+                    ),
+                    result=result,
+                )
+
                 trace.record_tool_result(
                     step=step,
                     tool_call_id=(
@@ -435,6 +550,15 @@ class MiniCoderAgent:
             ),
             tool_failures=(
                 tool_failures
+            ),
+            repo_changed=(
+                awareness.repo_changed
+            ),
+            validation_attempted=(
+                awareness.validation_attempted
+            ),
+            validation_passed=(
+                awareness.current_revision_validated
             ),
             usage=total_usage,
             trace=trace,

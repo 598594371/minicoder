@@ -181,6 +181,27 @@ class ConversationContext:
             }
         )
 
+    def add_user(
+        self,
+        content: str,
+    ) -> None:
+
+        if not isinstance(
+            content,
+            str,
+        ) or not content.strip():
+
+            raise ContextError(
+                "User message must be a non-empty string."
+            )
+
+        self._messages.append(
+            {
+                "role": "user",
+                "content": content,
+            }
+        )
+
     def build_messages(
         self,
     ) -> List[Dict[str, Any]]:

@@ -138,6 +138,34 @@ class AgentTrace:
             )
         )
 
+    def record_control_event(
+        self,
+        step: int,
+        event_name: str,
+        metadata: Optional[
+            Dict[str, Any]
+        ] = None,
+    ) -> None:
+
+        if metadata is None:
+            metadata = {}
+
+        event_metadata = copy.deepcopy(
+            metadata
+        )
+
+        event_metadata[
+            "event"
+        ] = event_name
+
+        self.events.append(
+            TraceEvent(
+                kind="control",
+                step=step,
+                metadata=event_metadata,
+            )
+        )
+
     def failure_counts(
         self,
     ) -> Dict[str, int]:

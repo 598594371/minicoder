@@ -198,7 +198,8 @@ def test_agent_executes_tool_loop(
         model=model,
         tools=registry,
         config=AgentConfig(
-            max_steps=10
+            max_steps=10,
+            require_validation_after_change=False,
         ),
     )
 
@@ -265,6 +266,9 @@ def test_agent_preserves_reasoning_and_tool_result(
     agent = MiniCoderAgent(
         model=model,
         tools=registry,
+        config=AgentConfig(
+            require_validation_after_change=False,
+        ),
     )
 
     result = agent.run(
@@ -569,4 +573,475 @@ def test_agent_stops_at_max_steps(
     assert (
         result.steps
         == 2
+    )
+
+
+def test_validation_guard_intercepts_unvalidated_final(
+    tmp_path: Path,
+) -> None:
+
+    model = ScriptedModelClient(
+        [
+            tool_response(
+                "call_write",
+                "write_file",
+                {
+                    "path": "a.txt",
+                    "content": "A",
+                },
+            ),
+            final_response(
+                "Done without tests."
+            ),
+            tool_response(
+                "call_test",
+                "run_command",
+                {
+                    "command": [
+                        "{python}",
+                        "-m",
+                        "compileall",
+                        ".",
+                    ],
+                },
+            ),
+            final_response(
+                "Validated."
+            ),
+        ]
+    )
+
+    workspace = Workspace(
+        tmp_path
+    )
+
+    registry = (
+        create_default_registry(
+            workspace
+        )
+    )
+
+    events: List[str] = []
+
+    agent = MiniCoderAgent(
+        model=model,
+        tools=registry,
+        config=AgentConfig(
+            max_steps=10,
+            validation_guard_limit=2,
+        ),
+        on_event=events.append,
+    )
+
+    result = agent.run(
+        "Create a.txt and validate."
+    )
+
+    assert result.completed
+
+    assert (
+        result.termination_reason
+        == "completed"
+    )
+
+    assert (
+        result.repo_changed
+        is True
+    )
+
+    assert (
+        result.validation_attempted
+        is True
+    )
+
+    assert (
+        result.validation_passed
+        is True
+    )
+
+    assert any(
+        "Validation guard" in event
+        for event in events
+    )
+
+    control_events = [
+        event
+        for event
+        in result.trace.events
+        if (
+            event.kind == "control"
+            and event.metadata.get(
+                "event"
+            ) == "validation_guard"
+        )
+    ]
+
+    assert len(
+        control_events
+    ) == 1
+
+    reminder_messages = [
+        message
+        for message
+        in model.requests[2][
+            "messages"
+        ]
+        if (
+            message.get("role")
+            == "user"
+            and "validate the current "
+            "repository state"
+            in message.get(
+                "content",
+                "",
+            ).lower()
+        )
+    ]
+
+    assert len(
+        reminder_messages
+    ) == 1
+
+
+def test_validation_guard_exhaustion_marks_unvalidated(
+    tmp_path: Path,
+) -> None:
+
+    model = ScriptedModelClient(
+        [
+            tool_response(
+                "call_write",
+                "write_file",
+                {
+                    "path": "a.txt",
+                    "content": "A",
+                },
+            ),
+            final_response(
+                "First final."
+            ),
+            final_response(
+                "Second final."
+            ),
+            final_response(
+                "Third final."
+            ),
+        ]
+    )
+
+    workspace = Workspace(
+        tmp_path
+    )
+
+    registry = (
+        create_default_registry(
+            workspace
+        )
+    )
+
+    agent = MiniCoderAgent(
+        model=model,
+        tools=registry,
+        config=AgentConfig(
+            max_steps=10,
+            validation_guard_limit=2,
+        ),
+    )
+
+    result = agent.run(
+        "Create a.txt."
+    )
+
+    assert result.completed
+
+    assert (
+        result.termination_reason
+        == "completed_unvalidated"
+    )
+
+    assert (
+        result.repo_changed
+        is True
+    )
+
+    assert (
+        result.validation_passed
+        is False
+    )
+
+    assert (
+        result.final_answer
+        == "Third final."
+    )
+
+    control_events = [
+        event
+        for event
+        in result.trace.events
+        if (
+            event.kind == "control"
+            and event.metadata.get(
+                "event"
+            ) == "validation_guard"
+        )
+    ]
+
+    assert len(
+        control_events
+    ) == 2
+
+
+def test_agent_requires_validation_after_change(
+    tmp_path: Path,
+) -> None:
+
+    model = ScriptedModelClient(
+        [
+            tool_response(
+                "call_write",
+                "write_file",
+                {
+                    "path": "hello.py",
+                    "content": (
+                        "print('hello')\n"
+                    ),
+                },
+            ),
+            final_response(
+                "Done."
+            ),
+            tool_response(
+                "call_validate",
+                "run_command",
+                {
+                    "command": [
+                        "{python}",
+                        "-m",
+                        "compileall",
+                        "-q",
+                        ".",
+                    ],
+                },
+            ),
+            final_response(
+                "Implemented and validated."
+            ),
+        ]
+    )
+
+    workspace = Workspace(
+        tmp_path
+    )
+
+    registry = (
+        create_default_registry(
+            workspace
+        )
+    )
+
+    agent = MiniCoderAgent(
+        model=model,
+        tools=registry,
+        config=AgentConfig(
+            max_steps=10,
+            validation_guard_limit=2,
+        ),
+    )
+
+    result = agent.run(
+        "Create hello.py."
+    )
+
+    assert result.completed
+
+    assert (
+        result.termination_reason
+        == "completed"
+    )
+
+    assert (
+        result.repo_changed
+        is True
+    )
+
+    assert (
+        result.validation_attempted
+        is True
+    )
+
+    assert (
+        result.validation_passed
+        is True
+    )
+
+    assert result.steps == 4
+
+    third_request = (
+        model.requests[2][
+            "messages"
+        ]
+    )
+
+    assert (
+        third_request[-1][
+            "role"
+        ]
+        == "user"
+    )
+
+    assert (
+        "validate"
+        in third_request[-1][
+            "content"
+        ].lower()
+    )
+
+
+def test_edit_after_validation_requires_new_validation(
+    tmp_path: Path,
+) -> None:
+    """
+    A successful validation only covers the revision it saw.
+
+    Editing afterward must invalidate that proof and force a
+    fresh validation before the run can count as validated.
+    """
+
+    model = ScriptedModelClient(
+        [
+            tool_response(
+                "call_write_1",
+                "write_file",
+                {
+                    "path": "hello.py",
+                    "content": (
+                        "print('one')\n"
+                    ),
+                },
+            ),
+            tool_response(
+                "call_validate_1",
+                "run_command",
+                {
+                    "command": [
+                        "{python}",
+                        "-m",
+                        "compileall",
+                        "-q",
+                        ".",
+                    ],
+                },
+            ),
+            tool_response(
+                "call_patch",
+                "apply_patch",
+                {
+                    "path": "hello.py",
+                    "old_text": (
+                        "print('one')"
+                    ),
+                    "new_text": (
+                        "print('two')"
+                    ),
+                },
+            ),
+            final_response(
+                "Done."
+            ),
+            tool_response(
+                "call_validate_2",
+                "run_command",
+                {
+                    "command": [
+                        "{python}",
+                        "-m",
+                        "compileall",
+                        "-q",
+                        ".",
+                    ],
+                },
+            ),
+            final_response(
+                "Done and validated."
+            ),
+        ]
+    )
+
+    workspace = Workspace(
+        tmp_path
+    )
+
+    registry = (
+        create_default_registry(
+            workspace
+        )
+    )
+
+    agent = MiniCoderAgent(
+        model=model,
+        tools=registry,
+        config=AgentConfig(
+            max_steps=10,
+            validation_guard_limit=2,
+        ),
+    )
+
+    result = agent.run(
+        "Create hello.py."
+    )
+
+    assert result.completed
+
+    assert (
+        result.termination_reason
+        == "completed"
+    )
+
+    assert (
+        result.validation_passed
+        is True
+    )
+
+    assert result.steps == 6
+
+    assert (
+        result.final_answer
+        == "Done and validated."
+    )
+
+    control_events = [
+        event
+        for event
+        in result.trace.events
+        if (
+            event.kind == "control"
+            and event.metadata.get(
+                "event"
+            ) == "validation_guard"
+        )
+    ]
+
+    assert len(
+        control_events
+    ) == 1
+
+    assert (
+        control_events[0]
+        .metadata[
+            "change_revision"
+        ]
+        == 2
+    )
+
+    guard_request = (
+        model.requests[4][
+            "messages"
+        ]
+    )
+
+    assert (
+        "validate"
+        in guard_request[-1][
+            "content"
+        ].lower()
     )

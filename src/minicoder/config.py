@@ -21,6 +21,10 @@ class AgentConfig:
 
     repeated_action_limit: int = 3
 
+    require_validation_after_change: bool = True
+
+    validation_guard_limit: int = 2
+
 
 @dataclass(frozen=True)
 class DeepSeekConfig:

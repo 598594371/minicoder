@@ -223,6 +223,30 @@ def main() -> int:
         )
     )
 
+    print(
+        "Repository changed: {}".format(
+            "yes"
+            if result.repo_changed
+            else "no"
+        )
+    )
+
+    print(
+        "Validation attempted: {}".format(
+            "yes"
+            if result.validation_attempted
+            else "no"
+        )
+    )
+
+    print(
+        "Current changes validated: {}".format(
+            "yes"
+            if result.validation_passed
+            else "no"
+        )
+    )
+
     if result.usage:
 
         total_tokens = (

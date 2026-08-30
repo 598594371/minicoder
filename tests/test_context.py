@@ -144,3 +144,35 @@ def test_context_truncates_tool_output():
         "<truncated>"
         in content
     )
+
+
+def test_context_can_add_followup_user_message():
+    context = ConversationContext(
+        system_prompt="system",
+        user_task="task",
+    )
+
+    context.add_assistant(
+        {
+            "role": "assistant",
+            "content": "Done.",
+        }
+    )
+
+    context.add_user(
+        "Please validate the latest changes."
+    )
+
+    messages = (
+        context.build_messages()
+    )
+
+    assert (
+        messages[-1]["role"]
+        == "user"
+    )
+
+    assert (
+        "validate"
+        in messages[-1]["content"]
+    )
