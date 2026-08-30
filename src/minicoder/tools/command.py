@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import json
 import os
 import signal
 import subprocess
+import sys
 import time
 
 from typing import Any, Dict, List
@@ -31,10 +33,12 @@ class RunCommandTool(BaseTool):
 
     description = (
         "Execute a local command inside the repository workspace. "
-        "The command must be provided as a list containing the "
-        "program followed by its arguments. "
-        "Shell operators such as &&, |, >, and < are not interpreted. "
-        "Use this tool to run tests, programs, linters, or build commands."
+        "Always provide command as an array of argument strings. "
+        "Use {python} for the current Python interpreter, which is "
+        "portable across Windows, macOS, and Linux. "
+        "Example: "
+        '["{python}", "-m", "pytest", "-q"]. '
+        "Shell operators are not supported."
     )
 
     input_schema: Dict[str, Any] = {
@@ -44,13 +48,14 @@ class RunCommandTool(BaseTool):
                 "type": "array",
                 "items": {
                     "type": "string",
-                    "minLength": 1,
                 },
                 "minItems": 1,
                 "description": (
-                    "Program and arguments to execute. "
+                    "Command program and arguments as a JSON array. "
+                    "Use {python} for the current Python interpreter. "
                     "Example: "
-                    "['python3.9', '-m', 'pytest', '-q']"
+                    '["{python}", "-m", "pytest", "-q"]. '
+                    "Do not pass a shell command string."
                 ),
             },
             "cwd": {
@@ -94,9 +99,13 @@ class RunCommandTool(BaseTool):
 
     def run(
         self,
-        command: List[str],
+        command,
         cwd: str = ".",
     ) -> ToolResult:
+
+        command = self._normalize_command(
+            command
+        )
 
         self._validate_command(
             command
@@ -222,6 +231,18 @@ class RunCommandTool(BaseTool):
             and return_code == 0
         )
 
+        error_type = None
+
+        if timed_out:
+            error_type = (
+                "command_timeout"
+            )
+
+        elif return_code != 0:
+            error_type = (
+                "command_failed"
+            )
+
         return ToolResult(
             ok=ok,
             output=output,
@@ -234,8 +255,79 @@ class RunCommandTool(BaseTool):
                     3,
                 ),
                 "truncated": truncated,
+                "error_type": error_type,
             },
         )
+
+    def _normalize_command(
+        self,
+        command,
+    ) -> List[str]:
+
+        if isinstance(
+            command,
+            list,
+        ):
+
+            normalized = command
+
+        elif isinstance(
+            command,
+            str,
+        ):
+
+            stripped = (
+                command.strip()
+            )
+
+            try:
+                parsed = json.loads(
+                    stripped
+                )
+
+            except json.JSONDecodeError as exc:
+
+                raise ToolError(
+                    "command must be a JSON-style list "
+                    "of argument strings. Example: "
+                    '["{python}", "-m", "pytest", "-q"].'
+                ) from exc
+
+            if not isinstance(
+                parsed,
+                list,
+            ):
+
+                raise ToolError(
+                    "command JSON must decode "
+                    "to a list."
+                )
+
+            normalized = parsed
+
+        else:
+
+            raise ToolError(
+                "command must be a list of strings."
+            )
+
+        result: List[str] = []
+
+        for argument in normalized:
+
+            if argument == "{python}":
+
+                result.append(
+                    sys.executable
+                )
+
+            else:
+
+                result.append(
+                    argument
+                )
+
+        return result
 
     def _validate_command(
         self,

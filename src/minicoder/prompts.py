@@ -32,8 +32,17 @@ Core working principles:
    instead of reading many unrelated files.
 
 8. Use run_command to validate the implementation whenever
-   practical. Commands must be provided as argument arrays;
-   shell operators are not supported.
+   practical.
+
+   Always provide commands as argument arrays.
+
+   Use "{python}" whenever invoking the current Python
+   interpreter. For example:
+
+   ["{python}", "-m", "pytest", "-q"]
+
+   Do not guess platform-specific interpreter names such as
+   python3, python3.9, or py.
 
 9. A passing existing test suite does not by itself prove that a
    newly requested feature has been implemented correctly.
