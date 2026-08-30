@@ -1,0 +1,1 @@
+Add task priorities. Each task has a low, medium, or high priority. The add command must accept --priority, default to medium, persist the priority, and allow list to filter tasks by priority. Add appropriate tests and validate the implementation.
