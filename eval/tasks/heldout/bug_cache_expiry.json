@@ -1,0 +1,11 @@
+{
+  "name": "cache-expiry-boundary",
+  "category": "bug",
+  "split": "heldout",
+  "workspace": "eval/cache_expiry_repo",
+  "task": "Cache entries expire after TTL seconds, but users report inconsistent behavior exactly at the expiry boundary and after persisted cache reloads. Fix the expiry logic so an entry is alive only while now < created_at + ttl, and expired when now >= created_at + ttl. get() must return None for expired entries. Reloading from disk must not resurrect expired values. purge_expired() must remove expired entries using the same rule. Preserve the public API, add regression tests, and run the suite.",
+  "visible_command": ["{python}", "-m", "pytest", "-q"],
+  "acceptance_file": "eval/acceptance/heldout/bug_cache_expiry.py",
+  "acceptance_target": ".minicoder_eval/test_acceptance.py",
+  "acceptance_command": ["{python}", "-m", "pytest", "-q", ".minicoder_eval/test_acceptance.py"]
+}

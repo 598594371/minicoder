@@ -1,0 +1,22 @@
+{
+  "name": "user-validation-refactor",
+  "category": "refactor",
+  "split": "dev",
+  "workspace": "eval/user_validation_repo",
+  "task": "This project validates users in several places with duplicated inline checks. Introduce a shared validation abstraction (for example a validation module or registry of field validators) and route create/update paths through it. Preserve the public API and all current behavior for create_user, update_email, update_age, get, list, and persistence. Do not change validation rules. Invalid inputs must still raise ValueError with messages that mention the field. Add tests for the refactor and run the test suite to validate.",
+  "visible_command": [
+    "{python}",
+    "-m",
+    "pytest",
+    "-q"
+  ],
+  "acceptance_file": "eval/acceptance/dev/refactor_user_validation.py",
+  "acceptance_target": ".minicoder_eval/test_acceptance.py",
+  "acceptance_command": [
+    "{python}",
+    "-m",
+    "pytest",
+    "-q",
+    ".minicoder_eval/test_acceptance.py"
+  ]
+}

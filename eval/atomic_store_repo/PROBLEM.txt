@@ -1,0 +1,11 @@
+Saving must not corrupt the existing database if writing fails midway.
+
+Make JsonStore.save atomic:
+- write to a temporary file in the same directory
+- fsync when practical
+- replace the destination atomically
+- if writing fails, the previous database contents must remain intact
+- clean up temporary files after success or failure
+
+Preserve load/save public API and current successful-write behavior.
+Add tests and run the suite.

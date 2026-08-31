@@ -1,0 +1,17 @@
+{
+  "name": "controlled-v1",
+  "language": "python",
+  "development": {
+    "bug": ["ledger-refund-bug"],
+    "feature": ["task-priority"],
+    "refactor": ["user-validation-refactor"],
+    "construction": ["wordfreq-cli"]
+  },
+  "heldout": {
+    "bug": ["cache-expiry-boundary"],
+    "feature": ["bookmark-tags"],
+    "refactor": ["formatter-registry"],
+    "construction": ["textindex-cli"],
+    "robustness": ["atomic-json-store"]
+  }
+}

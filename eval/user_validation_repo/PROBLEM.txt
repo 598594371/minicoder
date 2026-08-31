@@ -1,0 +1,14 @@
+This project validates users in several places with duplicated
+inline checks. Introduce a shared validation abstraction
+(for example a validation module or registry of field
+validators) and route create/update paths through it.
+
+Preserve the public API and all current behavior:
+- create_user(username, email, age)
+- update_email(user_id, email)
+- update_age(user_id, age)
+- get / list / persistence semantics
+
+Do not change validation rules. Invalid inputs must still
+raise ValueError with messages that mention the field.
+Add tests for the refactor and run the suite to validate.

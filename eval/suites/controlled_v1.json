@@ -1,7 +1,18 @@
 {
   "name": "controlled-v1",
-  "tasks": [
-    "eval/tasks/task_priority.json",
-    "eval/tasks/ledger_refund_bug.json"
+  "version": 1,
+  "protocol": "eval/PROTOCOL.md",
+  "development_tasks": [
+    "eval/tasks/dev/feature_task_priority.json",
+    "eval/tasks/dev/bug_ledger_refund.json",
+    "eval/tasks/dev/refactor_user_validation.json",
+    "eval/tasks/dev/construction_wordfreq_cli.json"
+  ],
+  "heldout_tasks": [
+    "eval/tasks/heldout/bug_cache_expiry.json",
+    "eval/tasks/heldout/feature_bookmark_tags.json",
+    "eval/tasks/heldout/refactor_formatter_registry.json",
+    "eval/tasks/heldout/construction_textindex_cli.json",
+    "eval/tasks/heldout/robustness_atomic_json_store.json"
   ]
 }

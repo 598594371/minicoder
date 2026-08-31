@@ -1,0 +1,14 @@
+Build a tiny text-index CLI from this skeleton.
+
+Required commands:
+  index FILE     Index a text file into the persistent store
+  search QUERY   Print matching lines (case-insensitive substring)
+  stats          Print number of indexed files and total lines
+
+Rules:
+- Persist as JSON (default .textindex.json; support --db)
+- Indexing the same file path replaces its previous lines
+- search is case-insensitive
+- Missing files and empty queries are rejected cleanly
+
+Implement the program, add tests, and run the suite.

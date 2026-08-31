@@ -1,0 +1,12 @@
+Cache entries expire after TTL seconds, but users report inconsistent
+behavior exactly at the expiry boundary and after persisted cache
+reloads.
+
+Find and fix the expiry logic so that:
+- an entry is alive when now < created_at + ttl
+- an entry is expired when now >= created_at + ttl
+- get() returns None for expired entries and does not resurrect them
+- reload from disk must recompute expiry from stored timestamps
+- purge_expired() removes only expired entries
+
+Preserve the public API and add regression tests. Run the suite.

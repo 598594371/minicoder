@@ -1,0 +1,11 @@
+{
+  "name": "bookmark-tags",
+  "category": "feature",
+  "split": "heldout",
+  "workspace": "eval/bookmark_repo",
+  "task": "Add multi-tag support to this bookmark CLI. The add command must accept repeated --tag arguments. Tags must be persisted in JSON with each bookmark. list --tag FILTER must show bookmarks that include that tag. Tag matching is case-insensitive; store normalized lowercase tags. Duplicate tags on the same bookmark are ignored. Empty or whitespace-only tags are rejected. Existing stored bookmarks without a tags field must remain compatible (treat as no tags). Preserve existing add/list/delete behavior, add tests, and run the suite.",
+  "visible_command": ["{python}", "-m", "pytest", "-q"],
+  "acceptance_file": "eval/acceptance/heldout/feature_bookmark_tags.py",
+  "acceptance_target": ".minicoder_eval/test_acceptance.py",
+  "acceptance_command": ["{python}", "-m", "pytest", "-q", ".minicoder_eval/test_acceptance.py"]
+}

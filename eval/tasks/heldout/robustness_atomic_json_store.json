@@ -1,0 +1,11 @@
+{
+  "name": "atomic-json-store",
+  "category": "robustness",
+  "split": "heldout",
+  "workspace": "eval/atomic_store_repo",
+  "task": "Saving must not corrupt the existing database if writing fails midway. Make JsonStore.save atomic: write to a temporary file in the same directory, replace the destination atomically, preserve previous contents if writing fails, and clean up temporary files after success or failure. Preserve the load/save public API and current successful-write behavior. Add tests and run the suite.",
+  "visible_command": ["{python}", "-m", "pytest", "-q"],
+  "acceptance_file": "eval/acceptance/heldout/robustness_atomic_json_store.py",
+  "acceptance_target": ".minicoder_eval/test_acceptance.py",
+  "acceptance_command": ["{python}", "-m", "pytest", "-q", ".minicoder_eval/test_acceptance.py"]
+}

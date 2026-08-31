@@ -1,0 +1,22 @@
+{
+  "name": "ledger-refund-bug",
+  "category": "bug",
+  "split": "dev",
+  "workspace": "eval/ledger_refund_repo",
+  "task": "This ledger supports charges and refunds, but customers report that refunds against the same charge can exceed the original amount when several partial refunds are issued. Single refunds appear to work. Find and fix the refund accounting so the total refunded for any charge never exceeds that charge. Preserve the public API (add_charge, refund, balance, entries), keep existing behavior for valid single refunds, and add tests that cover repeated partial refunds. Run the test suite to validate the fix.",
+  "visible_command": [
+    "{python}",
+    "-m",
+    "pytest",
+    "-q"
+  ],
+  "acceptance_file": "eval/acceptance/dev/bug_ledger_refund.py",
+  "acceptance_target": ".minicoder_eval/test_acceptance.py",
+  "acceptance_command": [
+    "{python}",
+    "-m",
+    "pytest",
+    "-q",
+    ".minicoder_eval/test_acceptance.py"
+  ]
+}

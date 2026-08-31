@@ -261,6 +261,12 @@ def main() -> int:
     )
 
     print(
+        "Clean completion: {}".format(
+            result.clean_completion
+        )
+    )
+
+    print(
         "Results: {}".format(
             output_dir
         )

@@ -78,10 +78,38 @@ def test_trace_counts_failures():
         },
     )
 
+    trace.record_tool_result(
+        step=3,
+        tool_call_id="call_3",
+        tool_name="run_command",
+        ok=False,
+        output="Command exited with code 1",
+        metadata={
+            "error_type": (
+                "command_failed"
+            ),
+        },
+    )
+
+    trace.record_tool_result(
+        step=4,
+        tool_call_id="call_4",
+        tool_name="run_command",
+        ok=False,
+        output="timed out",
+        metadata={
+            "error_type": (
+                "command_timeout"
+            ),
+        },
+    )
+
     assert (
         trace.failure_counts()
         == {
             "tool_error": 2,
+            "command_failed": 1,
+            "command_timeout": 1,
         }
     )
 
@@ -119,6 +147,46 @@ def test_trace_summarizes_large_write_content():
             content["preview"]
         )
         < 200
+    )
+
+
+def test_trace_records_control_event():
+    trace = AgentTrace(
+        task="Task."
+    )
+
+    trace.record_control_event(
+        step=14,
+        event_name=(
+            "validation_guard"
+        ),
+        metadata={
+            "change_revision": 4,
+        },
+    )
+
+    event = (
+        trace.events[0]
+    )
+
+    assert (
+        event.kind
+        == "control"
+    )
+
+    assert (
+        event.step
+        == 14
+    )
+
+    assert (
+        event.metadata
+        == {
+            "event": (
+                "validation_guard"
+            ),
+            "change_revision": 4,
+        }
     )
 
 

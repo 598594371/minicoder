@@ -1,0 +1,7 @@
+This project formats records as JSON, CSV, or text using scattered
+if/elif format switches. Introduce a formatter registry (or equivalent
+shared abstraction) so dispatch no longer hard-codes each format in
+the core service. Preserve the public API and exact output behavior.
+
+Adding a new formatter should only require registering it, not editing
+the core format() dispatch body. Add tests and run the suite.

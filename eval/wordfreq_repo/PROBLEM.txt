@@ -1,0 +1,16 @@
+Build a small word-frequency CLI for plain text files.
+
+Required commands:
+  index FILE   Index a text file into the persistent store
+  count WORD   Print how many times WORD appears (case-insensitive)
+  top [N]      Print the top N words by frequency (default 10)
+  stats        Print total token count and unique word count
+
+Rules:
+- Persist the index as JSON (default .wordfreq.json; support --db)
+- Tokenize on non-letters: keep only alphabetic runs as words
+- Matching and storage are case-insensitive (store lowercase)
+- Indexing the same or another file should merge counts into the store
+- Missing files and empty queries must be rejected cleanly
+
+Implement the program, add tests, and run the suite.

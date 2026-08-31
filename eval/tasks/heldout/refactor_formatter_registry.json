@@ -1,0 +1,11 @@
+{
+  "name": "formatter-registry",
+  "category": "refactor",
+  "split": "heldout",
+  "workspace": "eval/formatter_repo",
+  "task": "This project formats records as JSON, CSV, or text using scattered if/elif format switches. Introduce a formatter registry or equivalent shared abstraction so dispatch no longer hard-codes each format in the core service. Preserve the public API format_records(records, fmt) and exact output behavior for json/csv/text. Adding a new formatter should only require registering it, not editing the core format_records dispatch body. Add tests and run the suite.",
+  "visible_command": ["{python}", "-m", "pytest", "-q"],
+  "acceptance_file": "eval/acceptance/heldout/refactor_formatter_registry.py",
+  "acceptance_target": ".minicoder_eval/test_acceptance.py",
+  "acceptance_command": ["{python}", "-m", "pytest", "-q", ".minicoder_eval/test_acceptance.py"]
+}

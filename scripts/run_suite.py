@@ -2,22 +2,30 @@ from __future__ import annotations
 
 import argparse
 import os
-import subprocess
 import sys
 
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
 
 from minicoder.benchmark import (
+    DEV_MAX_REPEATS,
     BenchmarkRunner,
-    load_suite_spec,
+    assert_heldout_ready,
+    assert_heldout_variance_ready,
+    assert_repeat_policy,
+    current_git_commit,
+    heldout_version_dir,
+    load_benchmark_manifest,
 )
 
 from minicoder.config import (
     AgentConfig,
     DeepSeekConfig,
+)
+
+from minicoder.evaluation import (
+    EvaluationRunner,
 )
 
 from minicoder.model.client import (
@@ -113,46 +121,53 @@ def load_project_env(
         ]
 
 
-def current_git_commit(
-    project_root: Path,
-) -> Optional[str]:
-
-    try:
-        output = subprocess.check_output(
-            [
-                "git",
-                "rev-parse",
-                "HEAD",
-            ],
-            cwd=str(
-                project_root
-            ),
-            stderr=(
-                subprocess.DEVNULL
-            ),
-            text=True,
-        )
-
-    except (
-        OSError,
-        subprocess.CalledProcessError,
-    ):
-        return None
-
-    return output.strip()
-
-
 def parse_args():
     parser = argparse.ArgumentParser(
         description=(
-            "Run a MiniCoder benchmark suite."
+            "Run a MiniCoder benchmark suite. "
+            "Dev: ≤{} repeats/task. "
+            "Held-out: Pass@1 (1 run/task); optional "
+            "full-suite --mode variance.".format(
+                DEV_MAX_REPEATS
+            )
         )
     )
 
     parser.add_argument(
         "suite",
+    )
+
+    parser.add_argument(
+        "--split",
+        choices=[
+            "dev",
+            "heldout",
+        ],
+        default="dev",
+    )
+
+    parser.add_argument(
+        "--mode",
+        choices=[
+            "pass_at_1",
+            "variance",
+        ],
+        default="pass_at_1",
         help=(
-            "Path to suite JSON."
+            "held-out only: sealed Pass@1, or a second "
+            "full-suite variance round (agent unchanged)."
+        ),
+    )
+
+    parser.add_argument(
+        "--repeats",
+        type=int,
+        default=1,
+        help=(
+            "Dev: 1–{} runs per task. "
+            "Held-out: must stay 1.".format(
+                DEV_MAX_REPEATS
+            )
         ),
     )
 
@@ -162,25 +177,9 @@ def parse_args():
     )
 
     parser.add_argument(
-        "--split",
-        choices=[
-            "all",
-            "dev",
-            "heldout",
-        ],
-        default="dev",
-    )
-
-    parser.add_argument(
-        "--repeats",
-        type=int,
-        default=1,
-    )
-
-    parser.add_argument(
         "--max-steps",
         type=int,
-        default=40,
+        default=30,
     )
 
     parser.add_argument(
@@ -194,22 +193,6 @@ def parse_args():
 def main() -> int:
     args = parse_args()
 
-    if args.repeats <= 0:
-        print(
-            "Error: --repeats must be positive.",
-            file=sys.stderr,
-        )
-
-        return 2
-
-    if args.max_steps <= 0:
-        print(
-            "Error: --max-steps must be positive.",
-            file=sys.stderr,
-        )
-
-        return 2
-
     project_root = (
         Path.cwd().resolve()
     )
@@ -219,9 +202,12 @@ def main() -> int:
     )
 
     try:
-        suite = load_suite_spec(
-            Path(args.suite),
-            project_root,
+        manifest = (
+            load_benchmark_manifest(
+                Path(
+                    args.suite
+                )
+            )
         )
 
     except (
@@ -238,20 +224,134 @@ def main() -> int:
 
         return 2
 
-    config = (
+    try:
+
+        assert_repeat_policy(
+            split=args.split,
+            repeats=args.repeats,
+            mode=args.mode,
+        )
+
+    except ValueError as exc:
+
+        print(
+            "Repeat policy error: {}".format(
+                exc
+            ),
+            file=sys.stderr,
+        )
+
+        return 2
+
+    agent_commit = None
+
+    if args.split == "heldout":
+
+        if args.mode == "variance":
+
+            print(
+                "HELD-OUT VARIANCE: "
+                "full suite again; agent unchanged; "
+                "does not overwrite sealed Pass@1; "
+                "no cherry-picking of task failures.",
+                flush=True,
+            )
+
+            try:
+                agent_commit = (
+                    assert_heldout_variance_ready(
+                        project_root,
+                        manifest,
+                    )
+                )
+
+            except ValueError as exc:
+
+                print(
+                    "Held-out variance check failed: {}".format(
+                        exc
+                    ),
+                    file=sys.stderr,
+                )
+
+                return 2
+
+        else:
+
+            print(
+                "HELD-OUT PROTOCOL: "
+                "tasks + agent frozen; "
+                "record commit; Pass@1 only "
+                "(1 run/task); "
+                "do not retarget agent at these results.",
+                flush=True,
+            )
+
+            try:
+                agent_commit = (
+                    assert_heldout_ready(
+                        project_root,
+                        manifest,
+                    )
+                )
+
+            except ValueError as exc:
+
+                print(
+                    "Held-out freeze check failed: {}".format(
+                        exc
+                    ),
+                    file=sys.stderr,
+                )
+
+                return 2
+
+        print(
+            "Frozen agent commit: {}".format(
+                agent_commit
+            ),
+            flush=True,
+        )
+
+        print(
+            "Experiment version: V{}".format(
+                manifest["version"]
+            ),
+            flush=True,
+        )
+
+    else:
+
+        print(
+            "DEV PROTOCOL: "
+            "iteration OK; analyzing ≤{} "
+            "repeat run(s) per task.".format(
+                args.repeats
+            ),
+            flush=True,
+        )
+
+        agent_commit = (
+            current_git_commit(
+                project_root
+            )
+        )
+
+    deepseek_config = (
         DeepSeekConfig.from_env()
     )
 
     if args.model is not None:
 
-        config = replace(
-            config,
+        deepseek_config = replace(
+            deepseek_config,
             model=args.model,
         )
 
     try:
+
         model = DeepSeekClient(
-            config
+            deepseek_config
         )
 
     except ModelError as exc:
@@ -265,11 +365,77 @@ def main() -> int:
 
         return 2
 
+    evaluation_runner = (
+        EvaluationRunner(
+            model=model,
+            agent_config=AgentConfig(
+                max_steps=(
+                    args.max_steps
+                )
+            ),
+            on_event=lambda message: print(
+                message,
+                flush=True,
+            ),
+        )
+    )
+
+    runner = BenchmarkRunner(
+        evaluation_runner=(
+            evaluation_runner
+        ),
+        project_root=(
+            project_root
+        ),
+    )
+
     if args.output_dir:
 
         output_dir = Path(
             args.output_dir
         )
+
+    elif args.split == "heldout":
+
+        timestamp = (
+            datetime.utcnow()
+            .strftime(
+                "%Y%m%d-%H%M%S"
+            )
+        )
+
+        version_dir = (
+            heldout_version_dir(
+                project_root,
+                str(
+                    manifest[
+                        "name"
+                    ]
+                ),
+                int(
+                    manifest[
+                        "version"
+                    ]
+                ),
+            )
+        )
+
+        if args.mode == "variance":
+
+            output_dir = (
+                version_dir
+                / "variance"
+                / "runs"
+                / timestamp
+            )
+
+        else:
+
+            output_dir = (
+                version_dir
+                / "runs"
+                / timestamp
+            )
 
     else:
 
@@ -283,54 +449,31 @@ def main() -> int:
         output_dir = (
             project_root
             / "results"
-            / "suites"
-            / suite.name
-            / timestamp
-        )
-
-    commit = current_git_commit(
-        project_root
-    )
-
-    runner = BenchmarkRunner(
-        model=model,
-        project_root=project_root,
-        agent_config=AgentConfig(
-            max_steps=(
-                args.max_steps
+            / "benchmark-{}-{}".format(
+                args.split,
+                timestamp,
             )
-        ),
-        metadata={
-            "model": config.model,
-            "max_steps": (
-                args.max_steps
-            ),
-            "agent_commit": (
-                commit
-                if commit
-                is not None
-                else "unknown"
-            ),
-        },
-        on_event=lambda message: print(
-            message,
-            flush=True,
-        ),
-    )
+        )
 
     try:
 
         summary = runner.run(
-            suite=suite,
-            output_dir=output_dir,
+            manifest_path=Path(
+                args.suite
+            ),
             split=args.split,
+            output_dir=output_dir,
+            agent_commit=(
+                agent_commit
+            ),
             repeats=args.repeats,
+            mode=args.mode,
         )
 
     except Exception as exc:
 
         print(
-            "Benchmark error: {}".format(
+            "Benchmark failed: {}".format(
                 exc
             ),
             file=sys.stderr,
@@ -344,57 +487,114 @@ def main() -> int:
     )
 
     print(
-        "Suite: {}".format(
-            summary["suite"]
+        "Benchmark: {}".format(
+            summary.benchmark_name
         )
     )
 
     print(
         "Split: {}".format(
-            summary["split"]
+            summary.split
+        )
+    )
+
+    if (
+        summary.experiment_version
+        is not None
+    ):
+
+        print(
+            "Version: V{}".format(
+                summary.experiment_version
+            )
+        )
+
+    if (
+        summary.agent_commit
+        is not None
+    ):
+
+        print(
+            "Agent commit: {}".format(
+                summary.agent_commit
+            )
+        )
+
+    print(
+        "Resolved: {}/{} ({:.1%})".format(
+            summary.resolved_count,
+            summary.task_count,
+            summary.resolved_rate,
+        )
+    )
+
+    if (
+        summary.pass_at_1
+        is not None
+    ):
+
+        print(
+            "Pass@1: {:.1%}".format(
+                summary.pass_at_1
+            )
+        )
+
+    print(
+        "Mode: {} | Repeats/task: {}".format(
+            summary.mode,
+            summary.repeats,
+        )
+    )
+
+    if summary.sealed:
+
+        print(
+            "SEALED: keep V{}: {}/{}. "
+            "Do not retarget the agent at these "
+            "held-out tasks. Optional variance: "
+            "--mode variance (full suite, same agent). "
+            "Upgrade → bump version and re-run Pass@1.".format(
+                summary.experiment_version,
+                summary.resolved_count,
+                summary.task_count,
+            )
+        )
+
+    elif (
+        args.split == "heldout"
+        and args.mode == "variance"
+    ):
+
+        print(
+            "VARIANCE ROUND: reported separately; "
+            "sealed Pass@1 unchanged. "
+            "Do not cherry-pick failed tasks."
+        )
+
+    print(
+        "Clean completion: "
+        "{}/{} ({:.1%})".format(
+            summary.clean_completion_count,
+            summary.task_count,
+            summary.clean_completion_rate,
         )
     )
 
     print(
-        "Runs: {}".format(
-            summary["total_runs"]
+        "Mean model steps: {:.2f}".format(
+            summary.mean_model_steps
         )
     )
 
     print(
-        "Resolved: {}/{}".format(
-            summary["resolved_runs"],
-            summary["total_runs"],
+        "Mean tool calls: {:.2f}".format(
+            summary.mean_tool_calls
         )
     )
 
     print(
-        "Resolved rate: {:.1%}".format(
-            summary["resolved_rate"]
-        )
-    )
-
-    print(
-        "Mean model steps: {}".format(
-            summary[
-                "mean_model_steps"
-            ]
-        )
-    )
-
-    print(
-        "Mean tool calls: {}".format(
-            summary[
-                "mean_tool_calls"
-            ]
-        )
-    )
-
-    print(
-        "Run errors: {}".format(
-            summary[
-                "run_errors"
-            ]
+        "Mean tool failures: {:.2f}".format(
+            summary.mean_tool_failures
         )
     )
 
@@ -404,12 +604,13 @@ def main() -> int:
         )
     )
 
-    # Unresolved coding tasks are benchmark outcomes,
-    # not failures of the benchmark program itself.
     return (
-        1
-        if summary["run_errors"]
-        else 0
+        0
+        if (
+            summary.resolved_count
+            == summary.task_count
+        )
+        else 1
     )
 
 

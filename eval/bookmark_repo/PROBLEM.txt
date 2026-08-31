@@ -1,0 +1,12 @@
+Add multi-tag support to this bookmark CLI.
+
+Requirements:
+- add may accept repeated --tag arguments
+- tags are stored with each bookmark and persisted in JSON
+- list --tag FILTER shows bookmarks that include that tag
+- tags are case-insensitive for matching; store a normalized lowercase form
+- duplicate tags on the same bookmark are ignored
+- empty / whitespace-only tags are rejected
+- existing stored bookmarks without tags remain compatible (treat as no tags)
+
+Preserve existing add/list/delete behavior. Add tests and run the suite.

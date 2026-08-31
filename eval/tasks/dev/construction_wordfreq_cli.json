@@ -1,0 +1,22 @@
+{
+  "name": "wordfreq-cli",
+  "category": "construction",
+  "split": "dev",
+  "workspace": "eval/wordfreq_repo",
+  "task": "Build a small word-frequency CLI for plain text files. Implement: index FILE (index a text file into the persistent store), count WORD (print how many times WORD appears, case-insensitive), top [N] (print the top N words by frequency, default 10), and stats (print total token count and unique word count). Persist the index as JSON (default .wordfreq.json; support --db). Tokenize on non-letters and keep only alphabetic runs as words. Matching and storage are case-insensitive (store lowercase). Indexing should merge counts into the store. Reject missing files and empty queries cleanly. Implement the program, add tests, and run the suite.",
+  "visible_command": [
+    "{python}",
+    "-m",
+    "pytest",
+    "-q"
+  ],
+  "acceptance_file": "eval/acceptance/dev/construction_wordfreq_cli.py",
+  "acceptance_target": ".minicoder_eval/test_acceptance.py",
+  "acceptance_command": [
+    "{python}",
+    "-m",
+    "pytest",
+    "-q",
+    ".minicoder_eval/test_acceptance.py"
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "name": "textindex-cli",
+  "category": "construction",
+  "split": "heldout",
+  "workspace": "eval/textindex_repo",
+  "task": "Build a tiny text-index CLI from this skeleton. Implement: index FILE (index a text file into the persistent store), search QUERY (print matching lines using case-insensitive substring match), and stats (print number of indexed files and total lines). Persist as JSON (default .textindex.json; support --db). Indexing the same file path replaces its previous lines. Reject missing files and empty queries cleanly. Implement the program, add tests, and run the suite.",
+  "visible_command": ["{python}", "-m", "pytest", "-q"],
+  "acceptance_file": "eval/acceptance/heldout/construction_textindex_cli.py",
+  "acceptance_target": ".minicoder_eval/test_acceptance.py",
+  "acceptance_command": ["{python}", "-m", "pytest", "-q", ".minicoder_eval/test_acceptance.py"]
+}

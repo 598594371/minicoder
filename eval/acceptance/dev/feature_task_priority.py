@@ -1,7 +1,8 @@
 """
 Acceptance tests for the task-priority feature.
 
-These live in the MiniCoder host project (eval/acceptance/dev/), not inside
+These live in the MiniCoder host project at
+eval/acceptance/dev/feature_task_priority.py, not inside
 eval/feature_repo. That is intentional:
 
   hidden from the repository  ≠  hidden from the Agent during execution
