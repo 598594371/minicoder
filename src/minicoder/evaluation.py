@@ -172,6 +172,42 @@ class EvaluationResult:
             and self.acceptance_passed
         )
 
+    @property
+    def failure_class(
+        self,
+    ) -> str:
+        """
+        Coarse outcome label for reporting.
+
+        Distinguishes infrastructure / model-limit failures
+        from genuine task failures after the agent ran.
+        """
+
+        if self.resolved:
+            return "success"
+
+        if not self.valid_benchmark_setup:
+            return "invalid_setup"
+
+        reason = self.termination_reason
+
+        if reason in {
+            "model_error",
+            "model_output_truncated",
+            "empty_final_response",
+        }:
+            return reason
+
+        if not self.acceptance_passed:
+            if self.visible_passed:
+                return "task_fail"
+            return "visible_regression"
+
+        if reason == "max_steps":
+            return "max_steps"
+
+        return reason or "unknown"
+
 
 @dataclass
 class RepositorySnapshot:
@@ -1079,6 +1115,9 @@ def save_evaluation_summary(
     )
     data["valid_benchmark_setup"] = (
         result.valid_benchmark_setup
+    )
+    data["failure_class"] = (
+        result.failure_class
     )
 
     serialized = json.dumps(

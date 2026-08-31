@@ -103,20 +103,23 @@ V1 remains on the record forever.
 Dev (iteration OK; ≤3 repeats per task):
 
 ```bash
-python scripts/run_benchmark.py eval/benchmarks/controlled_v1.json --split dev
-python scripts/run_benchmark.py eval/benchmarks/controlled_v1.json --split dev --repeats 3
+# Prefer this entry (see eval/ENTRY.md)
+python scripts/run_suite.py eval/suites/controlled_v1.json --split dev
+python scripts/run_suite.py eval/suites/controlled_v1.json --split dev --repeats 3
 ```
 
 Held-out Pass@1 (frozen; dirty agent tree is rejected):
 
 ```bash
-python scripts/run_benchmark.py eval/benchmarks/controlled_v1.json --split heldout
+python scripts/run_suite.py eval/suites/controlled_v1.json --split heldout
 ```
 
 Held-out variance round (after Pass@1 is sealed; does not overwrite the seal):
 
 ```bash
-python scripts/run_benchmark.py eval/benchmarks/controlled_v1.json --split heldout --mode variance
+python scripts/run_suite.py eval/suites/controlled_v1.json --split heldout --mode variance
 ```
+
+Equivalent: `scripts/run_benchmark.py` with the same arguments (manifest path may be `eval/benchmarks/controlled_v1.json`).
 
 Held-out Pass@1 results land under versioned paths and write a sealed `experiment-record.json`. A second Pass@1 for the same manifest `version` is refused unless you bump `version` for a new experiment.

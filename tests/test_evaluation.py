@@ -511,6 +511,55 @@ def test_resolved_vs_clean_completion_metrics(
     assert no_validation.resolved is True
     assert no_validation.clean_completion is False
 
+    truncated = EvaluationResult(
+        name="trunc",
+        agent_completed=False,
+        termination_reason="model_output_truncated",
+        model_steps=3,
+        tool_calls=5,
+        tool_failures=0,
+        agent_repo_changed=False,
+        validation_attempted=False,
+        validation_passed=False,
+        actual_repo_changed=False,
+        changed_files=[],
+        baseline_visible_passed=True,
+        baseline_acceptance_passed=False,
+        visible_passed=True,
+        visible_exit_code=0,
+        acceptance_passed=False,
+        acceptance_exit_code=1,
+        duration_sec=1.0,
+        usage={},
+    )
+
+    assert truncated.failure_class == "model_output_truncated"
+    assert hit_max_steps.failure_class == "success"
+
+    task_fail = EvaluationResult(
+        name="task",
+        agent_completed=True,
+        termination_reason="completed",
+        model_steps=10,
+        tool_calls=12,
+        tool_failures=0,
+        agent_repo_changed=True,
+        validation_attempted=True,
+        validation_passed=True,
+        actual_repo_changed=True,
+        changed_files=["a.py"],
+        baseline_visible_passed=True,
+        baseline_acceptance_passed=False,
+        visible_passed=True,
+        visible_exit_code=0,
+        acceptance_passed=False,
+        acceptance_exit_code=1,
+        duration_sec=1.0,
+        usage={},
+    )
+
+    assert task_fail.failure_class == "task_fail"
+
     summary_path = tmp_path / "summary.json"
     save_evaluation_summary(
         hit_max_steps,
@@ -525,3 +574,4 @@ def test_resolved_vs_clean_completion_metrics(
 
     assert summary["resolved"] is True
     assert summary["clean_completion"] is False
+    assert summary["failure_class"] == "success"

@@ -604,6 +604,37 @@ def main() -> int:
         )
     )
 
+    print()
+    print("Per-task outcomes:")
+    failure_counts = {}
+    for task in summary.tasks:
+        mark = "PASS" if task.resolved else "FAIL"
+        print(
+            "  {:28} {}  class={}  term={}  steps={}".format(
+                task.name,
+                mark,
+                task.failure_class,
+                task.termination_reason,
+                task.model_steps,
+            )
+        )
+        failure_counts[task.failure_class] = (
+            failure_counts.get(task.failure_class, 0)
+            + 1
+        )
+
+    if failure_counts:
+        print(
+            "Failure-class counts: {}".format(
+                ", ".join(
+                    "{}={}".format(key, value)
+                    for key, value in sorted(
+                        failure_counts.items()
+                    )
+                )
+            )
+        )
+
     return (
         0
         if (

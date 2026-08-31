@@ -44,6 +44,10 @@ class BenchmarkTaskResult:
 
     usage: Dict[str, int]
 
+    termination_reason: str = "unknown"
+
+    failure_class: str = "unknown"
+
 
 @dataclass
 class BenchmarkSummary:
@@ -1095,5 +1099,11 @@ class BenchmarkRunner:
             ),
             usage=dict(
                 result.usage
+            ),
+            termination_reason=(
+                result.termination_reason
+            ),
+            failure_class=(
+                result.failure_class
             ),
         )

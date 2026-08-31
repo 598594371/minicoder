@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 
+from pathlib import Path
 from typing import Any, Dict, List
 
 from minicoder.tools.base import (
@@ -327,7 +328,110 @@ class RunCommandTool(BaseTool):
                     argument
                 )
 
-        return result
+        return self._rewrite_windows_aliases(
+            result
+        )
+
+    def _rewrite_windows_aliases(
+        self,
+        command: List[str],
+    ) -> List[str]:
+        """
+        Map a few common Unix utilities to Windows-safe forms.
+
+        Only rewrites when the first token is a known Unix command
+        name. Keeps argument semantics best-effort; complex shell
+        pipelines are still unsupported (argv list only).
+        """
+
+        if os.name != "nt" or not command:
+            return command
+
+        executable = Path(
+            command[0]
+        ).name.lower()
+
+        args = command[1:]
+
+        if executable in {
+            "ls",
+            "dir",
+        }:
+            # Prefer a portable listing via Python.
+            target = args[0] if args else "."
+            script = (
+                "import os,sys;"
+                "p=sys.argv[1];"
+                "print('\\n'.join(os.listdir(p)) "
+                "if os.path.isdir(p) else p)"
+            )
+            return [
+                sys.executable,
+                "-c",
+                script,
+                target,
+            ]
+
+        if executable in {
+            "rm",
+            "del",
+            "unlink",
+        }:
+            targets = [
+                item
+                for item in args
+                if not item.startswith("-")
+            ]
+            if not targets:
+                return command
+            script = (
+                "import os,sys,shutil;"
+                "p=sys.argv[1];"
+                "os.remove(p) if os.path.isfile(p) "
+                "else shutil.rmtree(p)"
+            )
+            # Delete sequentially when multiple paths.
+            # run_command executes one argv list; handle first path.
+            return [
+                sys.executable,
+                "-c",
+                script,
+                targets[0],
+            ]
+
+        if executable == "cat":
+            if not args:
+                return command
+            script = (
+                "import pathlib,sys;"
+                "sys.stdout.write("
+                "pathlib.Path(sys.argv[1]).read_text("
+                "encoding='utf-8',errors='replace'))"
+            )
+            return [
+                sys.executable,
+                "-c",
+                script,
+                args[0],
+            ]
+
+        if executable in {
+            "touch",
+        }:
+            if not args:
+                return command
+            script = (
+                "import pathlib,sys;"
+                "pathlib.Path(sys.argv[1]).touch()"
+            )
+            return [
+                sys.executable,
+                "-c",
+                script,
+                args[0],
+            ]
+
+        return command
 
     def _validate_command(
         self,

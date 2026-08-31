@@ -1,4 +1,5 @@
 from pathlib import Path
+import os
 import sys
 
 import pytest
@@ -442,3 +443,35 @@ def test_run_command_expands_python_placeholder(
     assert result.ok
 
     assert "(3, 9)" in result.output
+
+def test_run_command_rewrites_ls_on_windows(
+    tmp_path: Path,
+) -> None:
+
+    if os.name != "nt":
+        pytest.skip("Windows-only alias")
+
+    workspace = Workspace(tmp_path)
+    (tmp_path / "alpha.txt").write_text("x", encoding="utf-8")
+    tool = RunCommandTool(workspace)
+
+    result = tool.run(command=["ls", "."])
+    assert result.ok
+    assert "alpha.txt" in result.output
+
+
+def test_run_command_rewrites_rm_on_windows(
+    tmp_path: Path,
+) -> None:
+
+    if os.name != "nt":
+        pytest.skip("Windows-only alias")
+
+    workspace = Workspace(tmp_path)
+    target = tmp_path / "gone.txt"
+    target.write_text("x", encoding="utf-8")
+    tool = RunCommandTool(workspace)
+
+    result = tool.run(command=["rm", "gone.txt"])
+    assert result.ok
+    assert not target.exists()
