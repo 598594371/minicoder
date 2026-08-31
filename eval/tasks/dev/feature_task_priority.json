@@ -1,6 +1,7 @@
 {
   "name": "task-priority",
   "category": "feature",
+  "split": "dev",
   "workspace": "eval/feature_repo",
   "task": "Add task priority support to this project. Every task must have a priority of low, medium, or high. The add command must accept an optional --priority argument and default to medium when it is omitted. Priority must be persisted in the JSON database. Existing stored tasks that do not contain a priority field must remain compatible and should be treated as medium priority. The list command must accept an optional --priority argument that filters the displayed tasks by priority. Invalid priority values must be rejected. Preserve all existing behavior, add appropriate tests for the new functionality, and run the test suite to validate the implementation.",
   "visible_command": [
@@ -9,7 +10,7 @@
     "pytest",
     "-q"
   ],
-  "acceptance_file": "eval/acceptance/dev/feature_task_priority_acceptance.py",
+  "acceptance_file": "eval/acceptance/dev/feature_task_priority.py",
   "acceptance_target": ".minicoder_eval/test_acceptance.py",
   "acceptance_command": [
     "{python}",

@@ -72,6 +72,8 @@ class EvalSpec:
 
     category: str
 
+    split: str
+
     workspace: Path
 
     task: str
@@ -122,6 +124,10 @@ class EvaluationResult:
 
     changed_files: List[str]
 
+    baseline_visible_passed: bool
+
+    baseline_acceptance_passed: bool
+
     visible_passed: bool
 
     visible_exit_code: Optional[int]
@@ -133,6 +139,17 @@ class EvaluationResult:
     duration_sec: float
 
     usage: Dict[str, int]
+
+    @property
+    def valid_benchmark_setup(
+        self,
+    ) -> bool:
+        # Visible suite already green; hidden
+        # acceptance must fail before the agent.
+        return (
+            self.baseline_visible_passed
+            and not self.baseline_acceptance_passed
+        )
 
     @property
     def resolved(
@@ -183,6 +200,7 @@ def load_eval_spec(
     required = {
         "name",
         "category",
+        "split",
         "workspace",
         "task",
         "visible_command",
@@ -226,11 +244,24 @@ def load_eval_spec(
             )
         )
 
+    split = str(
+        data["split"]
+    )
+
+    if split not in {
+        "dev",
+        "heldout",
+    }:
+        raise ValueError(
+            "split must be 'dev' or 'heldout'."
+        )
+
     return EvalSpec(
         name=str(
             data["name"]
         ),
         category=category,
+        split=split,
         workspace=(
             project_root
             / str(
@@ -377,6 +408,78 @@ class EvaluationRunner:
                 )
             )
 
+            baseline_visible_result = (
+                self._run_evaluator_command(
+                    command=(
+                        spec.visible_command
+                    ),
+                    cwd=workspace_path,
+                )
+            )
+
+            (
+                output_dir
+                / "baseline-visible.txt"
+            ).write_text(
+                self._status_report(
+                    baseline_visible_result
+                ),
+                encoding="utf-8",
+            )
+
+            acceptance_target = (
+                workspace_path
+                / spec.acceptance_target
+            )
+
+            acceptance_target.parent.mkdir(
+                parents=True,
+                exist_ok=True,
+            )
+
+            shutil.copy2(
+                spec.acceptance_file,
+                acceptance_target,
+            )
+
+            baseline_acceptance_result = (
+                self._run_evaluator_command(
+                    command=(
+                        spec.acceptance_command
+                    ),
+                    cwd=workspace_path,
+                )
+            )
+
+            (
+                output_dir
+                / "baseline-acceptance.txt"
+            ).write_text(
+                self._status_report(
+                    baseline_acceptance_result
+                ),
+                encoding="utf-8",
+            )
+
+            if acceptance_target.exists():
+                acceptance_target.unlink()
+
+            emit(
+                "Baseline visible: {}".format(
+                    "PASS"
+                    if baseline_visible_result.ok
+                    else "FAIL"
+                )
+            )
+
+            emit(
+                "Baseline acceptance: {} (expected FAIL)".format(
+                    "PASS"
+                    if baseline_acceptance_result.ok
+                    else "FAIL"
+                )
+            )
+
             workspace = Workspace(
                 workspace_path
             )
@@ -456,13 +559,10 @@ class EvaluationRunner:
                 output_dir
                 / "visible-tests.txt"
             ).write_text(
-                visible_result.output,
+                self._status_report(
+                    visible_result
+                ),
                 encoding="utf-8",
-            )
-
-            acceptance_target = (
-                workspace_path
-                / spec.acceptance_target
             )
 
             acceptance_target.parent.mkdir(
@@ -489,7 +589,9 @@ class EvaluationRunner:
                 output_dir
                 / "acceptance-tests.txt"
             ).write_text(
-                acceptance_result.output,
+                self._status_report(
+                    acceptance_result
+                ),
                 encoding="utf-8",
             )
 
@@ -557,6 +659,12 @@ class EvaluationRunner:
                 changed_files=(
                     changed_files
                 ),
+                baseline_visible_passed=(
+                    baseline_visible_result.ok
+                ),
+                baseline_acceptance_passed=(
+                    baseline_acceptance_result.ok
+                ),
                 visible_passed=(
                     visible_result.ok
                 ),
@@ -586,6 +694,24 @@ class EvaluationRunner:
             )
 
             return result
+
+    def _status_report(
+        self,
+        result: EvaluatorCommandResult,
+    ) -> str:
+
+        status = (
+            "PASS"
+            if result.ok
+            else "FAIL"
+        )
+
+        return (
+            status
+            + "\n\n"
+            + result.output
+            + "\n"
+        )
 
     def _copy_baseline(
         self,
@@ -950,6 +1076,9 @@ def save_evaluation_summary(
     )
     data["clean_completion"] = (
         result.clean_completion
+    )
+    data["valid_benchmark_setup"] = (
+        result.valid_benchmark_setup
     )
 
     serialized = json.dumps(

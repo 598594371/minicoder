@@ -15,9 +15,11 @@ from minicoder.config import (
 
 from minicoder.evaluation import (
     EvalSpec,
+    EvaluationResult,
     EvaluationRunner,
     changed_file_names,
     make_repository_diff,
+    save_evaluation_summary,
     snapshot_repository,
 )
 
@@ -333,6 +335,8 @@ def test_evaluation_uses_temporary_copy(
 
     spec = EvalSpec(
         name="temporary-copy",
+        category="feature",
+        split="dev",
         workspace=baseline,
         task="Change VALUE to 2.",
         visible_command=[
@@ -392,6 +396,11 @@ def test_evaluation_uses_temporary_copy(
     )
 
     assert (
+        result.clean_completion
+        is True
+    )
+
+    assert (
         result.actual_repo_changed
         is True
     )
@@ -436,6 +445,83 @@ def test_evaluation_uses_temporary_copy(
     )
 
     assert (
+        summary["clean_completion"]
+        is True
+    )
+
+    assert (
         output_dir
         / "patch.diff"
     ).is_file()
+
+
+def test_resolved_vs_clean_completion_metrics(
+    tmp_path: Path,
+) -> None:
+    # Hit max_steps but code is correct:
+    # resolved for benchmark, not clean_completion.
+    hit_max_steps = EvaluationResult(
+        name="demo",
+        agent_completed=False,
+        termination_reason="max_steps",
+        model_steps=30,
+        tool_calls=10,
+        tool_failures=0,
+        agent_repo_changed=True,
+        validation_attempted=True,
+        validation_passed=True,
+        actual_repo_changed=True,
+        changed_files=["a.py"],
+        baseline_visible_passed=True,
+        baseline_acceptance_passed=False,
+        visible_passed=True,
+        visible_exit_code=0,
+        acceptance_passed=True,
+        acceptance_exit_code=0,
+        duration_sec=1.0,
+        usage={},
+    )
+
+    assert hit_max_steps.resolved is True
+    assert hit_max_steps.clean_completion is False
+
+    # Clean finish without validation still fails clean_completion.
+    no_validation = EvaluationResult(
+        name="demo",
+        agent_completed=True,
+        termination_reason="completed",
+        model_steps=5,
+        tool_calls=3,
+        tool_failures=0,
+        agent_repo_changed=True,
+        validation_attempted=False,
+        validation_passed=False,
+        actual_repo_changed=True,
+        changed_files=["a.py"],
+        baseline_visible_passed=True,
+        baseline_acceptance_passed=False,
+        visible_passed=True,
+        visible_exit_code=0,
+        acceptance_passed=True,
+        acceptance_exit_code=0,
+        duration_sec=1.0,
+        usage={},
+    )
+
+    assert no_validation.resolved is True
+    assert no_validation.clean_completion is False
+
+    summary_path = tmp_path / "summary.json"
+    save_evaluation_summary(
+        hit_max_steps,
+        summary_path,
+    )
+
+    summary = json.loads(
+        summary_path.read_text(
+            encoding="utf-8"
+        )
+    )
+
+    assert summary["resolved"] is True
+    assert summary["clean_completion"] is False
