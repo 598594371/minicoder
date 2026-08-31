@@ -1,0 +1,22 @@
+{
+    "name": "ledger-refund-bug",
+    "category": "bug",
+    "split": "dev",
+    "workspace": "eval/ledger_refund_repo",
+    "task": "Users report that a charge can be refunded for more than its original amount when several partial refunds are performed. A single refund appears to work normally. Fix the refund accounting so that cumulative refunds can never exceed the original charge amount. Refunding exactly the remaining amount must still be allowed. When refund is called without an amount after one or more partial refunds, it must refund only the remaining refundable amount. Once a charge is fully refunded, further refunds must be rejected. Preserve the existing ledger history, persistence behavior, balance semantics, and public API. Add appropriate regression tests and run the test suite to validate the fix.",
+    "visible_command": [
+      "{python}",
+      "-m",
+      "pytest",
+      "-q"
+    ],
+    "acceptance_file": "eval/acceptance/ledger_refund_bug_acceptance.py",
+    "acceptance_target": ".minicoder_eval/test_acceptance.py",
+    "acceptance_command": [
+      "{python}",
+      "-m",
+      "pytest",
+      "-q",
+      ".minicoder_eval/test_acceptance.py"
+    ]
+  }

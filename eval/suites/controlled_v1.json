@@ -1,6 +1,7 @@
 {
   "name": "controlled-v1",
   "tasks": [
-    "eval/tasks/dev/feature_task_priority.json"
+    "eval/tasks/task_priority.json",
+    "eval/tasks/ledger_refund_bug.json"
   ]
 }
