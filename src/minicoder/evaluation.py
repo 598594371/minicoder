@@ -70,6 +70,8 @@ _SECRET_MARKERS = (
 class EvalSpec:
     name: str
 
+    category: str
+
     workspace: Path
 
     task: str
@@ -136,10 +138,20 @@ class EvaluationResult:
     def resolved(
         self,
     ) -> bool:
+        # Code correctness only (ignores agent exit reason).
+        return (
+            self.visible_passed
+            and self.acceptance_passed
+        )
 
+    @property
+    def clean_completion(
+        self,
+    ) -> bool:
+        # Agent control-flow quality + acceptance.
         return (
             self.agent_completed
-            and self.visible_passed
+            and self.validation_passed
             and self.acceptance_passed
         )
 
@@ -170,6 +182,7 @@ def load_eval_spec(
 
     required = {
         "name",
+        "category",
         "workspace",
         "task",
         "visible_command",
@@ -191,10 +204,33 @@ def load_eval_spec(
             )
         )
 
+    allowed_categories = {
+        "bug",
+        "feature",
+        "refactor",
+        "construction",
+        "robustness",
+    }
+
+    category = str(
+        data["category"]
+    )
+
+    if (
+        category
+        not in allowed_categories
+    ):
+        raise ValueError(
+            "Unknown evaluation category: {}".format(
+                category
+            )
+        )
+
     return EvalSpec(
         name=str(
             data["name"]
         ),
+        category=category,
         workspace=(
             project_root
             / str(
@@ -911,6 +947,9 @@ def save_evaluation_summary(
     # dataclass @property is not included by asdict()
     data["resolved"] = (
         result.resolved
+    )
+    data["clean_completion"] = (
+        result.clean_completion
     )
 
     serialized = json.dumps(
