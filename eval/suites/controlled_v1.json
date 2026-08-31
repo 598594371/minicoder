@@ -1,0 +1,6 @@
+{
+  "name": "controlled-v1",
+  "tasks": [
+    "eval/tasks/dev/feature_task_priority.json"
+  ]
+}
