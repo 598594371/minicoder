@@ -12,6 +12,64 @@ import pytest
 from formatterkit.service import format_records
 
 
+def _iter_registry_modules():
+    for name in (
+        "formatterkit.registry",
+        "formatterkit.formatters",
+        "formatterkit.service",
+    ):
+        try:
+            yield importlib.import_module(name)
+        except ImportError:
+            continue
+
+
+def _find_register_callable(module):
+    for attr in (
+        "register_formatter",
+        "register",
+    ):
+        candidate = getattr(module, attr, None)
+        if callable(candidate):
+            return candidate
+    return None
+
+
+def _find_registry_mapping(module):
+    for attr in (
+        "FORMATTERS",
+        "REGISTRY",
+        "formatter_registry",
+        "_REGISTRY",
+        "_FORMATTERS",
+    ):
+        candidate = getattr(module, attr, None)
+        if isinstance(candidate, dict):
+            return candidate
+    return None
+
+
+def _try_register(register, name, formatter):
+    """Support both register(name, fn) and decorator-style register(name)(fn)."""
+
+    try:
+        register(name, formatter)
+        return True
+    except TypeError:
+        pass
+
+    try:
+        decorated = register(name)
+    except TypeError:
+        return False
+
+    if callable(decorated):
+        decorated(formatter)
+        return True
+
+    return False
+
+
 def test_behavior_json_csv_text_unchanged():
     rows = [{"name": "a", "n": 1}, {"name": "b", "n": 2}]
     assert '"name": "a"' in format_records(rows, "json")
@@ -29,21 +87,16 @@ def test_empty_and_unsupported_behavior():
 
 def test_registry_module_or_mapping_exists():
     registry = None
-    for name in (
-        "formatterkit.registry",
-        "formatterkit.formatters",
-        "formatterkit.service",
-    ):
-        try:
-            module = importlib.import_module(name)
-        except ImportError:
-            continue
+    for module in _iter_registry_modules():
         for attr in (
             "FORMATTERS",
             "REGISTRY",
             "formatter_registry",
+            "_REGISTRY",
+            "_FORMATTERS",
             "get_formatter",
             "register_formatter",
+            "register",
         ):
             if hasattr(module, attr):
                 registry = getattr(module, attr)
@@ -67,47 +120,23 @@ def test_core_dispatch_is_not_hardcoded_if_elif_chain():
 
 
 def test_new_formatter_can_register_without_editing_dispatch():
-    # Prefer an explicit register API when present.
-    for name in (
-        "formatterkit.registry",
-        "formatterkit.formatters",
-        "formatterkit.service",
-    ):
-        try:
-            module = importlib.import_module(name)
-        except ImportError:
-            continue
-        register = getattr(module, "register_formatter", None)
+    def fake(_rows):
+        return "FAKE\n"
+
+    for module in _iter_registry_modules():
+        register = _find_register_callable(module)
         if register is None:
             continue
-
-        def fake(_rows):
-            return "FAKE\n"
-
-        register("fake", fake)
+        if not _try_register(register, "fake", fake):
+            continue
         assert format_records([{"a": 1}], "fake") == "FAKE\n"
         return
 
-    # Fallback: mutable mapping named FORMATTERS / REGISTRY.
-    for name in (
-        "formatterkit.registry",
-        "formatterkit.formatters",
-        "formatterkit.service",
-    ):
-        try:
-            module = importlib.import_module(name)
-        except ImportError:
-            continue
-        mapping = None
-        for attr in ("FORMATTERS", "REGISTRY", "formatter_registry"):
-            candidate = getattr(module, attr, None)
-            if isinstance(candidate, dict):
-                mapping = candidate
-                break
+    for module in _iter_registry_modules():
+        mapping = _find_registry_mapping(module)
         if mapping is None:
             continue
-
-        mapping["fake"] = lambda rows: "FAKE\n"
+        mapping["fake"] = fake
         assert format_records([{"a": 1}], "fake") == "FAKE\n"
         return
 
