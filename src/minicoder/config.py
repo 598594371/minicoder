@@ -25,6 +25,9 @@ class AgentConfig:
 
     validation_guard_limit: int = 2
 
+    # Recoveries after finish_reason=length with no tool calls.
+    truncation_recovery_limit: int = 2
+
 
 @dataclass(frozen=True)
 class DeepSeekConfig:
@@ -45,7 +48,8 @@ class DeepSeekConfig:
 
     thinking_enabled: bool = True
 
-    reasoning_effort: str = "high"
+    # Prefer low so tool calls retain completion budget.
+    reasoning_effort: str = "low"
 
     max_tokens: int = 8192
 
@@ -82,6 +86,25 @@ class DeepSeekConfig:
         non-secret environment overrides.
         """
 
+        reasoning_effort = os.environ.get(
+            "DEEPSEEK_REASONING_EFFORT",
+            "low",
+        )
+
+        max_tokens_raw = os.environ.get(
+            "DEEPSEEK_MAX_TOKENS",
+            "8192",
+        )
+
+        try:
+            max_tokens = int(
+                max_tokens_raw
+            )
+        except ValueError as exc:
+            raise ValueError(
+                "DEEPSEEK_MAX_TOKENS must be an integer."
+            ) from exc
+
         return cls(
             model=os.environ.get(
                 "DEEPSEEK_MODEL",
@@ -91,4 +114,8 @@ class DeepSeekConfig:
                 "DEEPSEEK_BASE_URL",
                 "https://api.deepseek.com",
             ),
+            reasoning_effort=(
+                reasoning_effort
+            ),
+            max_tokens=max_tokens,
         )

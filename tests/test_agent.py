@@ -1045,3 +1045,139 @@ def test_edit_after_validation_requires_new_validation(
             "content"
         ].lower()
     )
+def truncated_response() -> ModelResponse:
+    return ModelResponse(
+        content="",
+        tool_calls=[],
+        finish_reason="length",
+        assistant_message={
+            "role": "assistant",
+            "content": "",
+            "reasoning_content": (
+                "too much planning"
+            ),
+        },
+        usage={
+            "completion_tokens": 100,
+            "reasoning_tokens": 100,
+            "total_tokens": 100,
+        },
+    )
+
+
+def test_agent_recovers_from_output_truncation(
+    tmp_path: Path,
+) -> None:
+
+    model = ScriptedModelClient(
+        [
+            truncated_response(),
+            final_response(
+                "Recovered after truncation."
+            ),
+        ]
+    )
+
+    workspace = Workspace(
+        tmp_path
+    )
+
+    registry = (
+        create_default_registry(
+            workspace
+        )
+    )
+
+    agent = MiniCoderAgent(
+        model=model,
+        tools=registry,
+        config=AgentConfig(
+            max_steps=5,
+            truncation_recovery_limit=2,
+        ),
+    )
+
+    result = agent.run(
+        "Do something simple."
+    )
+
+    assert result.completed is True
+    assert (
+        result.termination_reason
+        == "completed"
+    )
+    assert result.steps == 2
+    assert (
+        "Recovered after truncation."
+        in result.final_answer
+    )
+
+    control_events = [
+        event
+        for event
+        in result.trace.events
+        if (
+            event.kind == "control"
+            and event.metadata.get(
+                "event"
+            ) == "truncation_recovery"
+        )
+    ]
+
+    assert len(control_events) == 1
+
+    recovery_request = (
+        model.requests[1][
+            "messages"
+        ]
+    )
+
+    assert (
+        "truncated"
+        in recovery_request[-1][
+            "content"
+        ].lower()
+    )
+
+
+def test_agent_stops_after_truncation_budget(
+    tmp_path: Path,
+) -> None:
+
+    model = ScriptedModelClient(
+        [
+            truncated_response(),
+            truncated_response(),
+            truncated_response(),
+        ]
+    )
+
+    workspace = Workspace(
+        tmp_path
+    )
+
+    registry = (
+        create_default_registry(
+            workspace
+        )
+    )
+
+    agent = MiniCoderAgent(
+        model=model,
+        tools=registry,
+        config=AgentConfig(
+            max_steps=5,
+            truncation_recovery_limit=2,
+        ),
+    )
+
+    result = agent.run(
+        "Do something simple."
+    )
+
+    assert result.completed is False
+    assert (
+        result.termination_reason
+        == "model_output_truncated"
+    )
+    assert result.steps == 3

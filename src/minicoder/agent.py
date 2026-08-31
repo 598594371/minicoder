@@ -30,6 +30,7 @@ from minicoder.model.types import (
 
 from minicoder.prompts import (
     SYSTEM_PROMPT,
+    TRUNCATION_RECOVERY,
     VALIDATION_REMINDER,
 )
 
@@ -163,6 +164,8 @@ class MiniCoderAgent:
 
         repeated_action_count = 0
 
+        truncation_recovery_count = 0
+
         for step in range(
             1,
             self.config.max_steps + 1,
@@ -226,6 +229,14 @@ class MiniCoderAgent:
                 response.usage,
             )
 
+            self._emit_model_status(
+                response.finish_reason,
+                response.usage,
+                len(
+                    response.tool_calls
+                ),
+            )
+
             trace.record_model_response(
                 step=step,
                 finish_reason=(
@@ -252,6 +263,44 @@ class MiniCoderAgent:
                     response.finish_reason
                     == "length"
                 ):
+
+                    if (
+                        truncation_recovery_count
+                        < self.config
+                        .truncation_recovery_limit
+                    ):
+
+                        truncation_recovery_count += 1
+
+                        trace.record_control_event(
+                            step=step,
+                            event_name=(
+                                "truncation_recovery"
+                            ),
+                            metadata={
+                                "recovery_count": (
+                                    truncation_recovery_count
+                                ),
+                                "finish_reason": (
+                                    response.finish_reason
+                                ),
+                            },
+                        )
+
+                        context.add_user(
+                            TRUNCATION_RECOVERY
+                        )
+
+                        self._emit(
+                            "Output truncated with no tool "
+                            "calls; recovery {}/{}.".format(
+                                truncation_recovery_count,
+                                self.config
+                                .truncation_recovery_limit,
+                            )
+                        )
+
+                        continue
 
                     return AgentRunResult(
                         completed=False,
@@ -684,6 +733,75 @@ class MiniCoderAgent:
             self._emit(
                 visible_output
             )
+
+    def _emit_model_status(
+        self,
+        finish_reason: str,
+        usage: Dict[str, Any],
+        tool_call_count: int,
+    ) -> None:
+
+        reasoning_tokens = (
+            usage.get(
+                "reasoning_tokens"
+            )
+        )
+
+        details = usage.get(
+            "completion_tokens_details"
+        )
+
+        if (
+            reasoning_tokens is None
+            and isinstance(
+                details,
+                dict,
+            )
+        ):
+            reasoning_tokens = (
+                details.get(
+                    "reasoning_tokens"
+                )
+            )
+
+        parts = [
+            "finish_reason={}".format(
+                finish_reason
+            ),
+            "tool_calls={}".format(
+                tool_call_count
+            ),
+        ]
+
+        if isinstance(
+            reasoning_tokens,
+            int,
+        ):
+            parts.append(
+                "reasoning_tokens={}".format(
+                    reasoning_tokens
+                )
+            )
+
+        completion_tokens = usage.get(
+            "completion_tokens"
+        )
+
+        if isinstance(
+            completion_tokens,
+            int,
+        ):
+            parts.append(
+                "completion_tokens={}".format(
+                    completion_tokens
+                )
+            )
+
+        self._emit(
+            "  model: {}".format(
+                ", ".join(parts)
+            )
+        )
 
     def _merge_usage(
         self,

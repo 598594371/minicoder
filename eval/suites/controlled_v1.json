@@ -1,6 +1,6 @@
 {
   "name": "controlled-v1",
-  "version": 1,
+  "version": 3,
   "protocol": "eval/PROTOCOL.md",
   "development_tasks": [
     "eval/tasks/dev/feature_task_priority.json",

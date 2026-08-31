@@ -87,3 +87,12 @@ If validation genuinely cannot be performed because of an
 environment limitation, make the best reasonable verification
 attempt and clearly mention the limitation in the final answer.
 """.strip()
+
+
+TRUNCATION_RECOVERY = """
+Your previous response was truncated before any tool call.
+
+Continue now by calling a tool. Prefer a concrete inspection or
+edit over further planning. Do not spend the whole reply on
+reasoning without a tool call.
+""".strip()

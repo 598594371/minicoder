@@ -406,7 +406,7 @@ def test_complete_builds_deepseek_payload(
         captured[
             "reasoning_effort"
         ]
-        == "high"
+        == "low"
     )
 
     assert (
