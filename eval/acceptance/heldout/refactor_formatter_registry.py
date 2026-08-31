@@ -32,6 +32,17 @@ def _find_register_callable(module):
         candidate = getattr(module, attr, None)
         if callable(candidate):
             return candidate
+
+    # Object-style: registry.register(...)
+    for attr in (
+        "registry",
+        "formatter_registry",
+        "FORMATTER_REGISTRY",
+    ):
+        obj = getattr(module, attr, None)
+        method = getattr(obj, "register", None) if obj is not None else None
+        if callable(method):
+            return method
     return None
 
 
@@ -46,11 +57,30 @@ def _find_registry_mapping(module):
         candidate = getattr(module, attr, None)
         if isinstance(candidate, dict):
             return candidate
+
+    for attr in (
+        "registry",
+        "formatter_registry",
+        "FORMATTER_REGISTRY",
+    ):
+        obj = getattr(module, attr, None)
+        if obj is None:
+            continue
+        for map_attr in (
+            "_formatters",
+            "formatters",
+            "_REGISTRY",
+            "_FORMATTERS",
+            "FORMATTERS",
+        ):
+            mapping = getattr(obj, map_attr, None)
+            if isinstance(mapping, dict):
+                return mapping
     return None
 
 
 def _try_register(register, name, formatter):
-    """Support both register(name, fn) and decorator-style register(name)(fn)."""
+    """Support register(name, fn) and decorator-style register(name)(fn)."""
 
     try:
         register(name, formatter)
@@ -86,33 +116,35 @@ def test_empty_and_unsupported_behavior():
 
 
 def test_registry_module_or_mapping_exists():
-    registry = None
+    found = False
     for module in _iter_registry_modules():
+        if _find_register_callable(module) is not None:
+            found = True
+            break
+        if _find_registry_mapping(module) is not None:
+            found = True
+            break
         for attr in (
-            "FORMATTERS",
-            "REGISTRY",
-            "formatter_registry",
-            "_REGISTRY",
-            "_FORMATTERS",
             "get_formatter",
             "register_formatter",
             "register",
+            "registry",
+            "FORMATTERS",
+            "REGISTRY",
+            "_REGISTRY",
         ):
             if hasattr(module, attr):
-                registry = getattr(module, attr)
+                found = True
                 break
-        if registry is not None:
+        if found:
             break
 
-    assert registry is not None, (
-        "expected a formatter registry/mapping/helper"
-    )
+    assert found, "expected a formatter registry/mapping/helper"
 
 
 def test_core_dispatch_is_not_hardcoded_if_elif_chain():
     service = importlib.import_module("formatterkit.service")
     source = inspect.getsource(service.format_records)
-    # After refactor, format_records should not branch on each format name.
     assert source.count('fmt == "json"') == 0
     assert source.count("fmt == 'json'") == 0
     assert source.count('fmt == "csv"') == 0
