@@ -8,7 +8,32 @@ Final report: `eval/FINAL_REPORT.md`
 
 ## Commands
 
-Always set `PYTHONPATH=src` (or install the package editable).
+Always set `PYTHONPATH=src` (or install the package editable: `pip install -e .`).
+
+Preferred entry: `minicoder` / `py -3.9 -m minicoder.cli`.
+
+### Interactive fix
+
+```powershell
+$env:PYTHONPATH='src'
+py -3.9 -m minicoder.cli fix --demo --model deepseek-v4-flash --max-steps 20
+py -3.9 -m minicoder.cli fix ./my-repo "Fix the failing tests"
+```
+
+### Multi-round report + cost table
+
+```powershell
+$env:PYTHONPATH='src'
+py -3.9 -m minicoder.cli report results/heldout/controlled-v1/v5
+```
+
+### Dev ablation (harness modules; never against sealed held-out)
+
+```powershell
+$env:PYTHONPATH='src'
+py -3.9 -m minicoder.cli ablation eval/suites/controlled_v1.json `
+  --variant all --task-limit 1 --model deepseek-v4-flash --max-steps 40
+```
 
 ### Dev (iteration OK, ≤3 repeats)
 
@@ -34,7 +59,7 @@ py -3.9 scripts/run_suite.py eval/suites/controlled_v1.json `
   --model deepseek-v4-flash --split heldout --mode variance --repeats 1 --max-steps 40
 ```
 
-`scripts/run_benchmark.py` is equivalent; prefer `run_suite.py` for the commands above.
+`scripts/run_benchmark.py` is equivalent; prefer `run_suite.py` or `minicoder suite` for the commands above.
 
 ## Task layout
 

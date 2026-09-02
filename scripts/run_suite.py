@@ -598,6 +598,52 @@ def main() -> int:
         )
     )
 
+    from minicoder.cost import (
+        CostRow,
+        format_cost_table,
+        usage_tokens,
+    )
+
+    print()
+    print(
+        format_cost_table(
+            [
+                CostRow(
+                    label=task.name,
+                    duration_sec=(
+                        task.duration_sec
+                    ),
+                    model_steps=(
+                        task.model_steps
+                    ),
+                    tool_calls=(
+                        task.tool_calls
+                    ),
+                    prompt_tokens=usage_tokens(
+                        task.usage
+                    )[
+                        "prompt_tokens"
+                    ],
+                    completion_tokens=usage_tokens(
+                        task.usage
+                    )[
+                        "completion_tokens"
+                    ],
+                    total_tokens=usage_tokens(
+                        task.usage
+                    )[
+                        "total_tokens"
+                    ],
+                    resolved=(
+                        task.resolved
+                    ),
+                )
+                for task in summary.tasks
+            ],
+            title="Cost table",
+        )
+    )
+
     print(
         "Results: {}".format(
             output_dir

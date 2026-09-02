@@ -87,6 +87,20 @@ Canonical suite: `eval/suites/controlled_v1.json`
 
 Always set `PYTHONPATH=src` (or use the editable install).
 
+### Interactive CLI
+
+```powershell
+pip install -e .
+# One-shot fix on a workspace:
+minicoder fix ./path/to/repo "Add X and run tests"
+# Built-in demo repo:
+minicoder fix --demo --model deepseek-v4-flash --max-steps 20
+# Multi-round variance + cost table from a sealed version dir:
+minicoder report results/heldout/controlled-v1/v5
+# Dev-only ablation (harness modules):
+minicoder ablation eval/suites/controlled_v1.json --variant all --task-limit 1
+```
+
 ### Dev
 
 ```powershell

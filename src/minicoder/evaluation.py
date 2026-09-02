@@ -351,6 +351,7 @@ class EvaluationRunner:
         on_event: Optional[
             Callable[[str], None]
         ] = None,
+        include_apply_patch: bool = True,
     ) -> None:
 
         if agent_config is None:
@@ -369,6 +370,10 @@ class EvaluationRunner:
         )
 
         self.on_event = on_event
+
+        self.include_apply_patch = (
+            include_apply_patch
+        )
 
     def run(
         self,
@@ -530,6 +535,9 @@ class EvaluationRunner:
                     max_command_output_chars=(
                         self.agent_config
                         .max_tool_output_chars
+                    ),
+                    include_apply_patch=(
+                        self.include_apply_patch
                     ),
                 )
             )

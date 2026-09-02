@@ -319,9 +319,12 @@ def create_default_registry(
     workspace: Workspace,
     command_timeout_sec: float = 30.0,
     max_command_output_chars: int = 12000,
+    include_apply_patch: bool = True,
 ) -> ToolRegistry:
     """
     Construct the standard MiniCoder tool set for one workspace.
+
+    include_apply_patch=False is used by the no_apply_patch ablation.
     """
 
     tools = [
@@ -337,15 +340,22 @@ def create_default_registry(
         WriteFileTool(
             workspace
         ),
-        ApplyPatchTool(
-            workspace
-        ),
+    ]
+
+    if include_apply_patch:
+        tools.append(
+            ApplyPatchTool(
+                workspace
+            )
+        )
+
+    tools.append(
         RunCommandTool(
             workspace,
             timeout_sec=command_timeout_sec,
             max_output_chars=max_command_output_chars,
-        ),
-    ]
+        )
+    )
 
     return ToolRegistry(
         tools
